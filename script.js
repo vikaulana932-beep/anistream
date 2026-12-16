@@ -10,6 +10,15 @@
   const DB = window.AniDatabase;
   const ADMIN_LOGIN = "admin";
   const ADMIN_PASSWORD = "1234";
+  const LOCAL_MAL_ID_CACHE = {
+    "Solo Leveling": 52299,
+    "Attack on Titan": 16498,
+    "Black Butler": 4898,
+    "Jujutsu Kaisen": 40748,
+    "Demon Slayer": 38000,
+    "Chainsaw Man": 44511,
+    "Naruto": 20
+  };
   const KNOWN_JIKAN_TITLES = [
     {
       aliases: ["атака титан", "attack on titan", "shingeki no kyojin", "aot"],
@@ -1068,6 +1077,9 @@
     Object.entries(readStorage(MAL_ID_CACHE_KEY, {}))
       .filter(([key, value]) => key && numericMalId(value))
   );
+  Object.entries(LOCAL_MAL_ID_CACHE)
+    .map(([key, value]) => [cleanAnimeSearchName(key).toLocaleLowerCase(), value])
+    .forEach(([key, value]) => malIdCache.set(key, value));
 
   function malIdCacheKeys(anime, names) {
     const keys = names
@@ -1126,15 +1138,24 @@
     if (directId) return directId;
 
     const primaryName = cleanAnimeSearchName(
-      anime.name?.english || anime.title_english || anime.name?.original ||
+      anime.englishName || anime.name?.english || anime.title_english ||
+      anime.originalName || anime.name?.original ||
       anime.name?.main || anime.title || titleOf(anime)
     );
     const mainName = cleanAnimeSearchName(
-      anime.name?.main || anime.title || anime.name?.original || titleOf(anime)
+      anime.englishName || anime.originalName || anime.name?.main ||
+      anime.title || anime.name?.original || titleOf(anime)
     );
     if (!primaryName && !mainName) return "";
 
-    const cacheKeys = malIdCacheKeys(anime, [primaryName, mainName]);
+    const cacheKeys = malIdCacheKeys(anime, [
+      anime.englishName,
+      anime.name?.english,
+      anime.title_english,
+      anime.originalName,
+      primaryName,
+      mainName
+    ]);
     const cachedId = getCachedMalId(cacheKeys);
     if (cachedId) return cachedId;
 
