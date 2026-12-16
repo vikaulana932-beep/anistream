@@ -1047,37 +1047,102 @@
     }
   }
 
+  function cleanAnimeSearchName(value) {
+    return String(value || "")
+      .replace(/\([^)]*\)|\[[^\]]*\]|\{[^}]*\}/g, " ")
+      .replace(/(?:^|[\s([{])(?:tv|тв)\s*[-–—]?\s*\d+(?=$|[\s)\]}.])/giu, " ")
+      .replace(/(?:^|[\s([{])\d+\s*(?:й|ий|st|nd|rd|th)?\s*(?:сезон|season)(?=$|[\s)\]}.])/giu, " ")
+      .replace(/(?:^|[\s([{])(?:сезон|season)\s*\d+(?=$|[\s)\]}.])/giu, " ")
+      .replace(/^[\s\-–—:|]+|[\s\-–—:|]+$/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function numericMalId(value) {
+    return /^\d+$/.test(String(value ?? "").trim()) ? String(value).trim() : "";
+  }
+
+  async function fetchJsonWithTimeout(url, timeoutMs = 7000) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const response = await fetch(url, { signal: controller.signal });
+      if (!response.ok) throw new Error(`Request returned ${response.status}`);
+      return await response.json();
+    } finally {
+      clearTimeout(timeoutId);
+    }
+  }
+
   async function findMalId(anime) {
-    const existingId = anime.malId || anime.mal_id || anime.external_ids?.mal;
-    if (existingId) return String(existingId);
+    const isJikanRecord = anime.source === "jikan" ||
+      String(anime.id || "").startsWith("jikan-") ||
+      Boolean(anime.title_english && anime.images?.jpg);
+    const directId = [
+      anime.malId,
+      anime.mal_id,
+      anime.external_ids?.mal,
+      anime.mal?.id,
+      anime.shikimori?.mal_id,
+      isJikanRecord ? String(anime.id || "").replace(/^jikan-/, "") : ""
+    ].map(numericMalId).find(Boolean);
+    if (directId) return directId;
 
-    const names = [
-      titleOf(anime),
-      anime.name?.english,
-      anime.name?.alternative,
-      anime.title_english,
-      anime.title
-    ].filter((name, index, list) => name && list.indexOf(name) === index);
+    const primaryName = cleanAnimeSearchName(
+      anime.name?.english || anime.title_english || anime.name?.original ||
+      anime.name?.main || anime.title || titleOf(anime)
+    );
+    const mainName = cleanAnimeSearchName(
+      anime.name?.main || anime.title || anime.name?.original || titleOf(anime)
+    );
+    if (!primaryName && !mainName) return "";
 
-    for (const name of names) {
+    const searchJikan = async (name) => {
+      if (!name) return "";
       const query = jikanQueryFor(name);
-      const response = await fetch(
+      const payload = await fetchJsonWithTimeout(
         `${DB.api.jikanSearch}?q=${encodeURIComponent(query)}&limit=1&sfw=true`
       );
-      if (!response.ok) throw new Error(`Jikan returned ${response.status}`);
-      const payload = await response.json();
-      const malId = payload.data?.[0]?.mal_id;
-      if (malId) return String(malId);
+      return numericMalId(payload.data?.[0]?.mal_id);
+    };
 
-      const fallbackQuery = jikanFallbackQueryFor(name);
-      if (fallbackQuery && fallbackQuery !== query) {
-        const fallbackResponse = await fetch(
-          `${DB.api.jikanSearch}?q=${encodeURIComponent(fallbackQuery)}&limit=1&sfw=true`
+    try {
+      const malId = await searchJikan(primaryName);
+      if (malId) return malId;
+    } catch (error) {
+      console.warn("Первинний пошук MAL ID у Jikan не вдався:", error);
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, 600));
+
+    if (mainName && mainName.toLocaleLowerCase() !== primaryName.toLocaleLowerCase()) {
+      try {
+        const malId = await searchJikan(mainName);
+        if (malId) return malId;
+      } catch (error) {
+        console.warn("Повторний пошук MAL ID у Jikan не вдався:", error);
+      }
+    }
+
+    const shikimoriName = mainName || primaryName;
+    if (shikimoriName) {
+      try {
+        const payload = await fetchJsonWithTimeout(
+          `https://shikimori.one/api/animes?search=${encodeURIComponent(shikimoriName)}&limit=1`
         );
-        if (!fallbackResponse.ok) throw new Error(`Jikan returned ${fallbackResponse.status}`);
-        const fallbackPayload = await fallbackResponse.json();
-        const fallbackId = fallbackPayload.data?.[0]?.mal_id;
-        if (fallbackId) return String(fallbackId);
+        const malId = numericMalId(payload?.[0]?.id);
+        if (malId) return malId;
+      } catch (error) {
+        console.warn("Резервний пошук MAL ID у Shikimori не вдався:", error);
+      }
+    }
+
+    const knownFallback = jikanFallbackQueryFor(primaryName);
+    if (knownFallback) {
+      try {
+        return await searchJikan(cleanAnimeSearchName(knownFallback));
+      } catch (error) {
+        console.warn("Додатковий пошук MAL ID у Jikan не вдався:", error);
       }
     }
 
@@ -1087,7 +1152,6 @@
   async function loadCvhPlayer(anime, requestId) {
     const container = $("#cvhPlayerContainer");
     container.hidden = false;
-    container.replaceChildren();
     $("#playerVideo").hidden = true;
     $("#qualitySwitch").hidden = true;
     $("#titleSearchLink").hidden = true;
@@ -1109,7 +1173,12 @@
       player.setAttribute("data-publisher-id", CVH_PUB_ID);
       player.setAttribute("data-aggregator", "mali");
       player.setAttribute("data-title-id", malId);
-      container.replaceChildren(player);
+      const currentPlayer = container.querySelector("video-player");
+      if (currentPlayer?.getAttribute("data-title-id") === malId) {
+        container.hidden = false;
+      } else {
+        container.replaceChildren(player);
+      }
       container.hidden = false;
       state.currentAnime.malId = malId;
       $("#playerSourceNote").textContent = `CVH · MyAnimeList #${malId}`;
@@ -1117,12 +1186,21 @@
     } catch (error) {
       if (requestId !== state.watchRequestId || state.playerProvider !== "cvh") return;
       console.error("Не вдалося завантажити CVH-плеєр:", error);
-      container.hidden = true;
-      $("#playerVideo").hidden = true;
-      $("#videoPlaceholder").classList.remove("hidden");
-      $("#videoPlaceholder").querySelector("p").textContent =
-        "Не вдалося завантажити CVH-плеєр. Перемкніться на AniLiberty або знайдіть тайтл окремо.";
-      $("#playerSourceNote").textContent = "CVH недоступний";
+      const playerReady = Boolean(
+        customElements.get("video-player") &&
+        container.querySelector("video-player")
+      );
+      if (playerReady) {
+        container.hidden = false;
+        $("#videoPlaceholder").classList.add("hidden");
+        $("#playerSourceNote").textContent = "CVH · не вдалося оновити ID тайтлу";
+      } else {
+        container.hidden = true;
+        $("#videoPlaceholder").classList.remove("hidden");
+        $("#videoPlaceholder").querySelector("p").textContent =
+          "Не вдалося визначити MyAnimeList ID для CVH. Перемкніться на AniLiberty або знайдіть тайтл окремо.";
+        $("#playerSourceNote").textContent = "CVH · не знайдено ID";
+      }
       updateTitleSearchLink(anime, true);
     }
   }
