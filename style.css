@@ -596,7 +596,7 @@ button { color: inherit; }
 }
 .auth-tabs button.active { border-bottom-color: var(--brand); color: var(--text); }
 .auth-modal form { text-align: left; }
-.auth-modal label, .player-controls label {
+.auth-modal label {
   display: grid;
   gap: 7px;
   margin-bottom: 12px;
@@ -734,14 +734,20 @@ button { color: inherit; }
   background: #050606;
 }
 .video-wrap video { width: 100%; height: 100%; display: block; object-fit: contain; }
-.video-wrap iframe:not([hidden]) {
+.cvh-player-container {
   position: absolute;
   inset: 0;
   z-index: 1;
   width: 100%;
   height: 100%;
-  border: 0;
   background: #050606;
+}
+.cvh-player-container[hidden] { display: none; }
+.cvh-player-container video-player {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 100%;
 }
 .video-placeholder {
   position: absolute;
@@ -779,15 +785,7 @@ button { color: inherit; }
 }
 .player-provider-switch button:last-child { border-right: 0; }
 .player-provider-switch button.active { background: var(--brand); color: #fff; }
-.player-controls label { width: 190px; margin: 0; color: #c1c4c9; }
-.player-controls select {
-  width: 100%;
-  height: 36px;
-  border: 1px solid #3a3d42;
-  border-radius: 6px;
-  background: #25282c;
-  color: #fff;
-}
+.quality-switch[hidden] { display: none; }
 .fullscreen-button {
   height: 36px;
   padding: 0 11px;
@@ -799,12 +797,12 @@ button { color: inherit; }
 }
 .fullscreen-button:hover { border-color: #787c84; }
 .local-video-button { color: #eee; }
-.external-player-link {
+.title-search-link {
   display: inline-flex;
   align-items: center;
   text-decoration: none;
 }
-.external-player-link[hidden] { display: none; }
+.title-search-link[hidden] { display: none; }
 .quality-switch { display: flex; overflow: hidden; border-radius: 6px; }
 .quality-switch button {
   height: 36px;
@@ -1054,8 +1052,8 @@ body.dark-theme .modal-close { background: #30333a; }
   .watch-collections { gap: 5px; }
   .watch-collections button { padding: 0 7px; font-size: 9px; }
   .player-controls { align-items: stretch; flex-direction: column; gap: 9px; }
-  .player-controls label { width: 100%; }
-  .player-provider-switch { align-self: flex-start; }
+  .player-provider-switch { align-self: flex-start; max-width: 100%; }
+  .player-provider-switch button { padding: 0 8px; font-size: 10px; }
   .quality-switch { align-self: flex-start; }
   .fullscreen-button { align-self: flex-start; }
   .watch-description, .episodes-section, .comments-section { padding: 13px; }

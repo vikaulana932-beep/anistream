@@ -5,8 +5,7 @@
 (() => {
   "use strict";
 
-  // Вставте токен Kodik. У production безпечніше передавати його через власний серверний proxy.
-  const PLAYER_API_TOKEN = "";
+  const CVH_PUB_ID = "10808";
   const DB = window.AniDatabase;
   const ADMIN_LOGIN = "admin";
   const ADMIN_PASSWORD = "1234";
@@ -56,8 +55,7 @@
     currentEpisodeIndex: 0,
     watchRequestId: 0,
     currentQuality: "720",
-    playerProvider: "kodik",
-    playerApiRequestId: 0,
+    playerProvider: "cvh",
     hls: null,
     localVideoUrl: null,
     loadedItems: [],
@@ -914,17 +912,15 @@
 
     state.currentAnime = selected;
     openWatchPage(selected);
-    setPlayerProvider("kodik");
+    $("#playerSourceNote").textContent = "AniLiberty";
     if (jikanItem || catalogItem) saveHistory(selected);
 
     if (jikanItem) {
-      searchKodikPlayer(requestId, selected);
       renderEpisodeGrid([]);
-      if (state.playerProvider === "aniliberty") {
-        $("#playerSourceNote").textContent = "Метадані Jikan · відеопотік не надано";
-        $("#videoPlaceholder").querySelector("p").textContent =
-          "Для цього результату Jikan немає відеопотоку. Можна відкрити власний локальний відеофайл.";
-      }
+      $("#playerSourceNote").textContent = "AniLiberty";
+      $("#videoPlaceholder").querySelector("p").textContent =
+        "Завантажуємо CVH-плеєр та доступні озвучки...";
+      loadCvhPlayer(selected, requestId);
       if (jikanItem && (!jikanItem.description || !jikanItem.genres?.length || !jikanItem.year)) {
         loadJikanDetails(requestId, jikanItem);
       }
@@ -933,13 +929,8 @@
 
     $("#watchDescription").textContent = "Завантажуємо повний опис...";
     $("#episodeGrid").innerHTML = '<p class="episode-empty">Завантажуємо список серій...</p>';
-    if (state.playerProvider === "aniliberty") {
-      $("#videoPlaceholder").querySelector("p").textContent = "Завантажуємо дані серій...";
-      $("#playerSourceNote").textContent = "AniLiberty";
-    } else {
-      $("#videoPlaceholder").querySelector("p").textContent = "Завантажуємо дані аніме для пошуку плеєра...";
-      $("#playerSourceNote").textContent = "Kodik: завантаження даних";
-    }
+    $("#videoPlaceholder").querySelector("p").textContent = "Завантажуємо дані серій...";
+    updateTitleSearchLink(selected, false);
 
     try {
       const response = await fetch(`${DB.api.detail}/${releaseId}`);
@@ -948,30 +939,33 @@
       if (requestId !== state.watchRequestId) return;
 
       state.currentAnime = release;
+      state.playerProvider = "cvh";
       renderWatchDetails(release);
       renderWatchCollections();
       renderAnimeComments();
-      if (state.playerProvider === "kodik") searchKodikPlayer(requestId, release);
+      $("#playerSourceNote").textContent = "CVH";
+      $("#videoPlaceholder").querySelector("p").textContent =
+        "Завантажуємо CVH-плеєр та доступні озвучки...";
+      loadCvhPlayer(release, requestId);
 
       const episodes = release.episodes || [];
       renderEpisodeGrid(episodes);
       if (episodes.length) {
+        updateTitleSearchLink(release, false);
         selectEpisode(0);
       } else {
-        if (state.playerProvider === "aniliberty") {
-          $("#videoPlaceholder").querySelector("p").textContent = "Публічні серії для цього тайтлу відсутні";
-        }
+        $("#videoPlaceholder").querySelector("p").textContent =
+          "Серій у базі AniLiberty немає. Завантажується CVH-плеєр.";
         saveHistory(release);
       }
     } catch (error) {
       if (requestId !== state.watchRequestId) return;
       $("#watchDescription").textContent = "Не вдалося завантажити повний опис. Спробуйте повернутися до каталогу й відкрити тайтл ще раз.";
       $("#episodeGrid").innerHTML = '<p class="episode-empty">Не вдалося завантажити серії.</p>';
-      if (state.playerProvider === "aniliberty") {
-        $("#videoPlaceholder").querySelector("p").textContent = "Серії тимчасово недоступні";
-      } else {
-        searchKodikPlayer(requestId, selected);
-      }
+      $("#videoPlaceholder").querySelector("p").textContent =
+        "Не вдалося завантажити реліз AniLiberty. Спробуйте CVH або пошук тайтлу.";
+      $("#playerSourceNote").textContent = "CVH";
+      loadCvhPlayer(selected, requestId);
     }
   }
 
@@ -991,6 +985,7 @@
       renderWatchCollections();
       renderAnimeComments();
       saveHistory(release);
+      if (state.playerProvider === "cvh") loadCvhPlayer(release, requestId);
     } catch (error) {
       if (requestId !== state.watchRequestId) return;
       console.warn("Не вдалося завантажити повні метадані Jikan:", error);
@@ -1000,16 +995,17 @@
 
   function openWatchPage(release) {
     stopPlayerPlayback();
+    state.playerProvider = "cvh";
     state.currentEpisode = null;
     state.currentEpisodeIndex = 0;
     $("#homeCatalogView").hidden = true;
     $("#watchPage").hidden = false;
     $("#playerVideo").hidden = false;
-    $("#playerFrame").hidden = true;
-    $("#playerFrame").removeAttribute("src");
+    $("#cvhPlayerContainer").hidden = true;
+    $("#cvhPlayerContainer").replaceChildren();
+    $("#titleSearchLink").hidden = true;
     $("#videoPlaceholder").classList.remove("hidden");
-    $("#voiceControl").hidden = true;
-    $("#voiceSelect").innerHTML = "";
+    updatePlayerProviderButtons();
     $("#episodeGrid").innerHTML = "";
     $("#currentEpisodeTitle").textContent = "Оберіть серію";
     renderWatchDetails(release);
@@ -1018,107 +1014,125 @@
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  function getShikimoriId(anime) {
-    const id = anime.shikimori_id ??
-      anime.shikimori?.id ??
-      anime.external_ids?.shikimori ??
-      anime.external_ids?.shikimori_id;
-    return id ? String(id) : "";
-  }
-
-  function setPlayerProvider(provider) {
-    state.playerProvider = provider;
-    const kodikActive = provider === "kodik";
-    if (kodikActive) stopPlayerPlayback();
-    $("#playerFrame").hidden = true;
-    $("#playerVideo").hidden = kodikActive;
-    $("#videoPlaceholder").classList.toggle("hidden", !kodikActive);
+  function updatePlayerProviderButtons() {
     $("#playerProviderSwitch").querySelectorAll("[data-player-provider]").forEach((button) => {
-      const active = button.dataset.playerProvider === provider;
+      const active = button.dataset.playerProvider === state.playerProvider;
       button.classList.toggle("active", active);
       button.setAttribute("aria-pressed", String(active));
     });
 
-    if (!kodikActive) {
-      state.playerApiRequestId += 1;
-      $("#playerFrame").removeAttribute("src");
-      $("#externalPlayerLink").hidden = true;
-      $("#playerSourceNote").textContent = "AniLiberty";
-      if (state.currentEpisode) loadEpisodeStream();
-      else $("#videoPlaceholder").querySelector("p").textContent =
-        "Відеопотік AniLiberty з’явиться після вибору серії.";
+    const usingAniLiberty = state.playerProvider === "aniliberty";
+    $("#cvhPlayerContainer").hidden = state.playerProvider !== "cvh";
+    $("#playerVideo").hidden = !usingAniLiberty;
+    $("#qualitySwitch").hidden = !usingAniLiberty;
+    if (usingAniLiberty) $("#titleSearchLink").hidden = true;
+  }
+
+  async function waitForCvhPlayer() {
+    if (customElements.get("video-player")) return;
+
+    let timeoutId;
+    try {
+      await Promise.race([
+        customElements.whenDefined("video-player"),
+        new Promise((_, reject) => {
+          timeoutId = setTimeout(
+            () => reject(new Error("CVH player script did not register the web component.")),
+            15000
+          );
+        })
+      ]);
+    } finally {
+      clearTimeout(timeoutId);
     }
   }
 
-  async function searchKodikPlayer(requestId, anime) {
-    const apiRequestId = ++state.playerApiRequestId;
-    const placeholder = $("#videoPlaceholder").querySelector("p");
-    $("#playerFrame").hidden = true;
-    $("#playerFrame").removeAttribute("src");
+  async function findMalId(anime) {
+    const existingId = anime.malId || anime.mal_id || anime.external_ids?.mal;
+    if (existingId) return String(existingId);
+
+    const names = [
+      titleOf(anime),
+      anime.name?.english,
+      anime.name?.alternative,
+      anime.title_english,
+      anime.title
+    ].filter((name, index, list) => name && list.indexOf(name) === index);
+
+    for (const name of names) {
+      const query = jikanQueryFor(name);
+      const response = await fetch(
+        `${DB.api.jikanSearch}?q=${encodeURIComponent(query)}&limit=1&sfw=true`
+      );
+      if (!response.ok) throw new Error(`Jikan returned ${response.status}`);
+      const payload = await response.json();
+      const malId = payload.data?.[0]?.mal_id;
+      if (malId) return String(malId);
+
+      const fallbackQuery = jikanFallbackQueryFor(name);
+      if (fallbackQuery && fallbackQuery !== query) {
+        const fallbackResponse = await fetch(
+          `${DB.api.jikanSearch}?q=${encodeURIComponent(fallbackQuery)}&limit=1&sfw=true`
+        );
+        if (!fallbackResponse.ok) throw new Error(`Jikan returned ${fallbackResponse.status}`);
+        const fallbackPayload = await fallbackResponse.json();
+        const fallbackId = fallbackPayload.data?.[0]?.mal_id;
+        if (fallbackId) return String(fallbackId);
+      }
+    }
+
+    return "";
+  }
+
+  async function loadCvhPlayer(anime, requestId) {
+    const container = $("#cvhPlayerContainer");
+    container.hidden = false;
+    container.replaceChildren();
     $("#playerVideo").hidden = true;
+    $("#qualitySwitch").hidden = true;
+    $("#titleSearchLink").hidden = true;
+    $("#playerSourceNote").textContent = "CVH · пошук тайтлу";
     $("#videoPlaceholder").classList.remove("hidden");
-    $("#playerSourceNote").textContent = "Шукаємо плеєр...";
-
-    if (!PLAYER_API_TOKEN.trim()) {
-      placeholder.textContent =
-        "Додайте власний токен API у константу PLAYER_API_TOKEN у script.js або перемкніться на AniLiberty.";
-      $("#playerSourceNote").textContent = "Kodik: потрібен API-токен";
-      return;
-    }
-
-    const shikimoriId = getShikimoriId(anime);
-    const title = titleOf(anime);
-    if (!shikimoriId && (!title || title === "Без назви")) {
-      placeholder.textContent = "Для пошуку плеєра потрібні ID Shikimori або назва аніме.";
-      $("#playerSourceNote").textContent = "Kodik: немає даних для пошуку";
-      return;
-    }
-
-    const params = new URLSearchParams({
-      token: PLAYER_API_TOKEN,
-      with_material_data: "true"
-    });
-    params.set(shikimoriId ? "shikimori_id" : "title", shikimoriId || title);
+    $("#videoPlaceholder").querySelector("p").textContent =
+      "Шукаємо MyAnimeList ID для підключення CVH-плеєра...";
 
     try {
-      const response = await fetch(`https://kodikapi.com/search?${params.toString()}`);
-      if (!response.ok) throw new Error(`API повернув статус ${response.status}`);
-      const payload = await response.json();
-      if (requestId !== state.watchRequestId ||
-          apiRequestId !== state.playerApiRequestId ||
-          state.playerProvider !== "kodik") return;
+      const malId = await findMalId(anime);
+      if (requestId !== state.watchRequestId || state.playerProvider !== "cvh") return;
+      if (!malId) throw new Error("Для цього тайтлу Jikan не повернув MyAnimeList ID.");
 
-      const link = payload.results?.[0]?.link;
-      if (!link) {
-        placeholder.textContent =
-          "Для цього тайтлу плеєр не знайдено. Спробуйте AniLiberty або локальний відеофайл.";
-        $("#playerSourceNote").textContent = "Kodik: результатів не знайдено";
-        return;
-      }
+      await waitForCvhPlayer();
+      if (requestId !== state.watchRequestId || state.playerProvider !== "cvh") return;
 
-      const playerUrl = new URL(link);
-      if (playerUrl.protocol !== "https:" || playerUrl.username || playerUrl.password) {
-        throw new Error("API повернув не захищене HTTPS-посилання");
-      }
-
-      const frame = $("#playerFrame");
-      $("#externalPlayerLink").href = playerUrl.href;
-      $("#externalPlayerLink").hidden = false;
-      frame.onload = () => {
-        if (requestId !== state.watchRequestId || apiRequestId !== state.playerApiRequestId) return;
-        frame.hidden = false;
-        $("#videoPlaceholder").classList.add("hidden");
-      };
-      frame.src = playerUrl.href;
-      $("#playerSourceNote").textContent = "Kodik";
+      const player = document.createElement("video-player");
+      player.id = "myPlayer";
+      player.setAttribute("data-publisher-id", CVH_PUB_ID);
+      player.setAttribute("data-aggregator", "mali");
+      player.setAttribute("data-title-id", malId);
+      container.replaceChildren(player);
+      container.hidden = false;
+      state.currentAnime.malId = malId;
+      $("#playerSourceNote").textContent = `CVH · MyAnimeList #${malId}`;
+      $("#videoPlaceholder").classList.add("hidden");
     } catch (error) {
-      if (requestId !== state.watchRequestId || apiRequestId !== state.playerApiRequestId) return;
-      console.error("Не вдалося завантажити плеєр Kodik:", error);
-      placeholder.textContent =
-        "Не вдалося отримати плеєр. Перевірте токен і з’єднання, або перемкніться на AniLiberty.";
-      $("#playerSourceNote").textContent = "Kodik: помилка API";
-      showToast("Не вдалося завантажити плеєр Kodik.");
+      if (requestId !== state.watchRequestId || state.playerProvider !== "cvh") return;
+      console.error("Не вдалося завантажити CVH-плеєр:", error);
+      container.hidden = true;
+      $("#playerVideo").hidden = true;
+      $("#videoPlaceholder").classList.remove("hidden");
+      $("#videoPlaceholder").querySelector("p").textContent =
+        "Не вдалося завантажити CVH-плеєр. Перемкніться на AniLiberty або знайдіть тайтл окремо.";
+      $("#playerSourceNote").textContent = "CVH недоступний";
+      updateTitleSearchLink(anime, true);
     }
+  }
+
+  function updateTitleSearchLink(anime, visible) {
+    const searchUrl = new URL("https://myanimelist.net/anime.php");
+    searchUrl.searchParams.set("q", titleOf(anime));
+    searchUrl.searchParams.set("cat", "anime");
+    $("#titleSearchLink").href = searchUrl.href;
+    $("#titleSearchLink").hidden = !visible;
   }
 
   function renderWatchDetails(release) {
@@ -1170,71 +1184,167 @@
     state.currentEpisode = episode;
     $("#currentEpisodeTitle").textContent = `Серія ${episode.ordinal || index + 1}${episode.name ? ` · ${episode.name}` : ""}`;
     renderEpisodeGrid(episodes);
-    loadEpisodeStream();
+    if (state.playerProvider === "aniliberty") loadEpisodeStream();
     saveHistory(state.currentAnime, episode, index);
+  }
+
+  function setPlayerProvider(provider) {
+    state.playerProvider = provider;
+    updatePlayerProviderButtons();
+    if (provider === "aniliberty") {
+      $("#cvhPlayerContainer").replaceChildren();
+      $("#playerSourceNote").textContent = "AniLiberty";
+      if (state.currentEpisode) {
+        loadEpisodeStream();
+      } else {
+        $("#videoPlaceholder").classList.remove("hidden");
+        $("#videoPlaceholder").querySelector("p").textContent =
+          "Для цього тайтлу немає серій AniLiberty. Скористайтеся CVH або пошуком.";
+        if (state.currentAnime) updateTitleSearchLink(state.currentAnime, true);
+      }
+      return;
+    }
+
+    stopPlayerPlayback();
+    if (state.currentAnime) loadCvhPlayer(state.currentAnime, state.watchRequestId);
+  }
+
+  function getEpisodeStreamSource(episode) {
+    const qualities = [...new Set([
+      state.currentQuality,
+      "720",
+      "480",
+      "1080"
+    ])];
+    const candidates = qualities.flatMap((quality) => [
+      episode[`hls_${quality}`],
+      episode.hls?.[quality],
+      episode.hls?.[`${quality}p`]
+    ]);
+
+    for (const candidate of candidates) {
+      const value = typeof candidate === "string"
+        ? candidate
+        : candidate?.src || candidate?.url || candidate?.link;
+      if (!value || typeof value !== "string") continue;
+
+      try {
+        const source = new URL(value, "https://aniliberty.top");
+        if (source.protocol === "https:" || source.protocol === "http:") {
+          return source.href;
+        }
+      } catch (_) {
+        continue;
+      }
+    }
+
+    return "";
+  }
+
+  function showEpisodePlaybackError(message) {
+    $("#videoPlaceholder").classList.remove("hidden");
+    $("#videoPlaceholder").querySelector("p").textContent = message;
+    if (state.currentAnime) updateTitleSearchLink(state.currentAnime, true);
   }
 
   function loadEpisodeStream() {
     const episode = state.currentEpisode;
     const video = $("#playerVideo");
-    if (!episode || state.playerProvider !== "aniliberty") return;
+    if (!episode) return;
     stopPlayerPlayback();
 
-    const source = episode[`hls_${state.currentQuality}`] ||
-      episode.hls_720 || episode.hls_480 || episode.hls_1080;
+    const source = getEpisodeStreamSource(episode);
     if (!source) {
-      $("#videoPlaceholder").classList.remove("hidden");
-      $("#videoPlaceholder").querySelector("p").textContent =
-        "Потік недоступний. Якщо маєте відеофайл, можна відкрити його локально.";
+      showEpisodePlaybackError(
+        "Для цієї серії AniLiberty не повернув HLS-потік. Можна відкрити файл із ПК або пошукати тайтл окремо."
+      );
       return;
     }
 
+    $("#titleSearchLink").hidden = true;
     $("#videoPlaceholder").classList.remove("hidden");
     $("#videoPlaceholder").querySelector("p").textContent = "Завантажуємо відео...";
     video.onloadeddata = () => $("#videoPlaceholder").classList.add("hidden");
 
     if (window.Hls && Hls.isSupported()) {
-      state.hls = new Hls();
-      state.hls.on(Hls.Events.MANIFEST_PARSED, () => {
+      let networkRecoveryAttempted = false;
+      let mediaRecoveryAttempted = false;
+      const hls = new Hls({
+        enableWorker: true,
+        lowLatencyMode: false,
+        backBufferLength: 30,
+        manifestLoadingMaxRetry: 3,
+        levelLoadingMaxRetry: 3,
+        fragLoadingMaxRetry: 4
+      });
+      state.hls = hls;
+      hls.on(Hls.Events.MANIFEST_PARSED, () => {
+        if (state.hls !== hls) return;
         $("#videoPlaceholder").classList.add("hidden");
-        renderVoiceOptions(state.hls.audioTracks || []);
+        startEpisodePlayback(video);
       });
-      state.hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, (_, data) => {
-        renderVoiceOptions(data.audioTracks || []);
-      });
-      state.hls.on(Hls.Events.ERROR, (_, data) => {
-        if (data.fatal) {
-          $("#videoPlaceholder").classList.remove("hidden");
-          $("#videoPlaceholder").querySelector("p").textContent =
-            "Не вдалося відтворити потік. Спробуйте відкрити локальний відеофайл.";
+      hls.on(Hls.Events.ERROR, (_, data) => {
+        if (!data.fatal || state.hls !== hls) return;
+
+        if (data.type === Hls.ErrorTypes.NETWORK_ERROR && !networkRecoveryAttempted) {
+          networkRecoveryAttempted = true;
+          hls.startLoad();
+          return;
         }
+        if (data.type === Hls.ErrorTypes.MEDIA_ERROR && !mediaRecoveryAttempted) {
+          mediaRecoveryAttempted = true;
+          hls.recoverMediaError();
+          return;
+        }
+
+        console.error("HLS playback failed:", {
+          type: data.type,
+          details: data.details,
+          responseCode: data.response?.code,
+          url: source
+        });
+        showEpisodePlaybackError(
+          "AniLiberty не змогла відтворити цей потік (можливо, тимчасова мережева або CORS-помилка). Спробуйте іншу серію, відкрийте файл із ПК або скористайтеся пошуком тайтлу."
+        );
       });
-      state.hls.loadSource(source);
-      state.hls.attachMedia(video);
+      hls.attachMedia(video);
+      hls.loadSource(source);
     } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
       video.src = source;
       video.onloadedmetadata = () => {
         $("#videoPlaceholder").classList.add("hidden");
-        renderVoiceOptions(Array.from(video.audioTracks || []));
+        startEpisodePlayback(video);
+      };
+      video.onerror = () => {
+        console.error("Native HLS playback failed:", video.error);
+        showEpisodePlaybackError(
+          "Браузер не зміг відтворити потік AniLiberty. Спробуйте іншу серію або відкрийте відеофайл із ПК."
+        );
       };
     } else {
-      $("#videoPlaceholder").querySelector("p").textContent = "Цей браузер не підтримує HLS-відео";
+      showEpisodePlaybackError(
+        "Цей браузер не підтримує HLS-відео. Відкрийте відеофайл із ПК або пошукайте тайтл окремо."
+      );
     }
   }
 
-  function renderVoiceOptions(tracks) {
-    const control = $("#voiceControl");
-    const select = $("#voiceSelect");
-    if (!tracks.length) {
-      control.hidden = true;
-      return;
-    }
+  function startEpisodePlayback(video) {
+    const playback = video.play();
+    if (!playback?.catch) return;
 
-    select.innerHTML = tracks.map((track, index) => {
-      const title = track.name || track.lang || `Озвучка ${index + 1}`;
-      return `<option value="${index}">${escapeHtml(title)}</option>`;
-    }).join("");
-    control.hidden = false;
+    playback.catch((error) => {
+      if (error.name === "NotAllowedError") {
+        $("#videoPlaceholder").classList.remove("hidden");
+        $("#videoPlaceholder").querySelector("p").textContent =
+          "Серія готова. Натисніть ▶ у плеєрі, щоб почати перегляд.";
+        return;
+      }
+
+      console.error("Не вдалося автоматично запустити серію:", error);
+      $("#videoPlaceholder").classList.remove("hidden");
+      $("#videoPlaceholder").querySelector("p").textContent =
+        "Не вдалося запустити серію. Натисніть ▶ у плеєрі для повторної спроби.";
+    });
   }
 
   function stopPlayerPlayback() {
@@ -1261,6 +1371,7 @@
       return;
     }
 
+    if (state.playerProvider !== "aniliberty") setPlayerProvider("aniliberty");
     stopPlayerPlayback();
     const video = $("#playerVideo");
     state.localVideoUrl = URL.createObjectURL(file);
@@ -1279,11 +1390,8 @@
 
   function closeWatchPage() {
     state.watchRequestId += 1;
-    state.playerApiRequestId += 1;
     stopPlayerPlayback();
-    $("#playerFrame").hidden = true;
-    $("#playerFrame").removeAttribute("src");
-    $("#externalPlayerLink").hidden = true;
+    $("#titleSearchLink").hidden = true;
     $("#watchPage").hidden = true;
     $("#homeCatalogView").hidden = false;
     state.activePage = state.watchReturnPage;
@@ -1648,11 +1756,7 @@
     $("#backToCatalog").addEventListener("click", closeWatchPage);
     $("#playerProviderSwitch").addEventListener("click", (event) => {
       const button = event.target.closest("[data-player-provider]");
-      if (!button) return;
-      setPlayerProvider(button.dataset.playerProvider);
-      if (button.dataset.playerProvider === "kodik" && state.currentAnime) {
-        searchKodikPlayer(state.watchRequestId, state.currentAnime);
-      }
+      if (button) setPlayerProvider(button.dataset.playerProvider);
     });
     $("#localVideoButton").addEventListener("click", () => $("#localVideoInput").click());
     $("#localVideoInput").addEventListener("change", (event) => {
@@ -1669,16 +1773,6 @@
       state.currentQuality = button.dataset.quality;
       $$("#qualitySwitch button").forEach((item) => item.classList.toggle("active", item === button));
       loadEpisodeStream();
-    });
-    $("#voiceSelect").addEventListener("change", (event) => {
-      const selectedTrack = Number(event.target.value);
-      if (state.hls) {
-        state.hls.audioTrack = selectedTrack;
-      } else if ($("#playerVideo").audioTracks) {
-        Array.from($("#playerVideo").audioTracks).forEach((track, index) => {
-          track.enabled = index === selectedTrack;
-        });
-      }
     });
     $("#fullscreenButton").addEventListener("click", async () => {
       const videoWrap = $("#videoWrap");
