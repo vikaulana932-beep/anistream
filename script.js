@@ -1450,7 +1450,7 @@
       video.onloadedmetadata = () => {
         $("#videoPlaceholder").classList.add("hidden");
         startEpisodePlayback(video);
-      };
+      }; 
       video.onerror = () => {
         console.error("Native HLS playback failed:", video.error);
         showEpisodePlaybackError(
