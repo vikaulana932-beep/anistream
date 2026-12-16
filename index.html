@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111315">
+  <title>AniStream — аніме разом</title>
+  <link rel="preconnect" href="https://aniliberty.top">
+  <link rel="stylesheet" href="style.css?v=20261216-6">
+  <!-- Hls.js потрібен для відтворення потоків m3u8 з AniLiberty. -->
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.20/dist/hls.min.js" defer></script>
+  <script src="database.js?v=20261216-6" defer></script>
+  <script src="script.js?v=20261216-6" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="#" aria-label="AniStream, на головну">
+      <span class="brand-mark">A</span>
+      <span>AniStream</span>
+    </a>
+    <nav class="main-nav" aria-label="Головна навігація">
+      <a class="active" href="#home" data-page="home">Головна</a>
+      <a href="#ongoing" data-page="ongoing">Онгоїнги</a>
+      <a href="#catalog" data-page="catalog">Каталог</a>
+      <a href="#history" data-page="history">Історія</a>
+      <a href="#chat" data-page="chat">Чат</a>
+    </nav>
+    <div class="header-actions">
+      <button class="icon-button" id="themeButton" type="button" title="Змінити тему" aria-label="Змінити тему">☼</button>
+      <div class="profile-menu-wrap">
+        <button class="auth-button" id="authButton" type="button">Увійти / Реєстрація</button>
+        <div class="profile-menu" id="profileMenu" hidden>
+          <button type="button" id="regularLoginButton">Увійти / Реєстрація</button>
+          <button type="button" id="developerLoginButton">Увійти як розробник</button>
+          <button type="button" id="openAdminButton" hidden>Панель розробника</button>
+          <button type="button" id="logoutButton" hidden>Вийти</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="page-shell">
+    <section class="catalog-column" id="catalog">
+      <div id="homeCatalogView">
+      <div class="catalog-heading">
+        <div>
+          <p class="eyebrow">AniLiberty</p>
+          <h1>Знайди свій новий тайтл</h1>
+        </div>
+        <button class="filter-toggle" id="filterToggle" type="button" aria-expanded="false">
+          Фільтри <span>⌄</span>
+        </button>
+      </div>
+
+      <div class="popular-searches" id="popularSearches" aria-label="Популярні пошукові запити">
+        <span>Популярне:</span>
+        <button type="button" data-popular-query="Attack on Titan">Атака титанів</button>
+        <button type="button" data-popular-query="Kuroshitsuji">Темний дворецький</button>
+      </div>
+
+      <section class="continue-block" id="history" aria-labelledby="continueTitle">
+        <div class="continue-heading">
+          <h2 id="continueTitle">Продовжити перегляд</h2>
+          <button type="button" id="historyToggle">Вся історія</button>
+        </div>
+        <div class="history-list" id="historyList"></div>
+      </section>
+
+      <form class="filters" id="filtersForm">
+        <label class="search-field">
+          <span class="search-icon" aria-hidden="true">⌕</span>
+          <input id="searchInput" type="search" placeholder="Пошук за назвою..." autocomplete="off">
+        </label>
+        <select id="genreFilter" aria-label="Жанр">
+          <option value="">Усі жанри</option>
+        </select>
+        <select id="yearFilter" aria-label="Рік"><option value="">Усі роки</option></select>
+        <select id="typeFilter" aria-label="Тип">
+          <option value="">Усі типи</option>
+          <option value="TV">TV</option>
+          <option value="MOVIE">Фільм</option>
+          <option value="OVA">OVA</option>
+          <option value="ONA">ONA</option>
+          <option value="SPECIAL">Спешл</option>
+        </select>
+      </form>
+
+      <div class="catalog-status" id="catalogStatus" role="status"></div>
+      <div class="anime-grid" id="animeGrid" aria-live="polite"></div>
+      <button class="load-more" id="loadMoreCatalog" type="button" hidden>Завантажити світові тайтли</button>
+      </div>
+
+      <section class="watch-page" id="watchPage" hidden aria-labelledby="watchTitle">
+        <button class="back-to-catalog" id="backToCatalog" type="button">← Вийти / Назад до каталогу</button>
+
+        <div class="watch-overview">
+          <img class="watch-poster" id="watchPoster" src="" alt="">
+          <div class="watch-information">
+            <p class="eyebrow">Інформація про тайтл</p>
+            <h1 id="watchTitle">Назва аніме</h1>
+            <p class="watch-original" id="watchOriginal"></p>
+            <div class="watch-facts">
+              <span id="watchYear"></span>
+              <span id="watchType"></span>
+              <span id="watchStatus"></span>
+              <span id="watchEpisodeCount"></span>
+              <span id="watchRating"></span>
+            </div>
+            <div class="watch-genres" id="watchGenres" aria-label="Жанри"></div>
+            <div class="watch-collections" id="watchCollections" aria-label="Мої списки">
+              <button type="button" data-collection="watching">Дивлюся</button>
+              <button type="button" data-collection="planned">У планах</button>
+              <button type="button" data-collection="watched">Переглянуто</button>
+              <button type="button" data-collection="favorites">Улюблене</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="watch-description">
+          <h2>Про аніме</h2>
+          <p id="watchDescription">Завантаження опису...</p>
+        </div>
+
+        <section class="watch-player-section" aria-label="Відеоплеєр">
+          <div class="watch-player-heading">
+            <h2 id="currentEpisodeTitle">Оберіть серію</h2>
+            <span id="playerSourceNote"></span>
+          </div>
+          <div class="video-wrap" id="videoWrap">
+            <video id="playerVideo" controls playsinline preload="metadata"></video>
+            <iframe id="playerFrame" title="Відеоплеєр Kodik" allowfullscreen referrerpolicy="no-referrer-when-downgrade" hidden></iframe>
+            <div class="video-placeholder" id="videoPlaceholder">
+              <span>▶</span><p>Оберіть серію нижче, щоб почати перегляд</p>
+            </div>
+          </div>
+          <div class="player-controls">
+            <div class="player-provider-switch" id="playerProviderSwitch" role="group" aria-label="Джерело відеоплеєра">
+              <button class="active" type="button" data-player-provider="kodik" aria-pressed="true">Kodik</button>
+              <button type="button" data-player-provider="aniliberty" aria-pressed="false">AniLiberty</button>
+            </div>
+            <a class="fullscreen-button external-player-link" id="externalPlayerLink" target="_blank" rel="noopener noreferrer" hidden>Відкрити плеєр окремо</a>
+            <label id="voiceControl" hidden>Озвучка
+              <select id="voiceSelect" aria-label="Вибрати озвучку"></select>
+            </label>
+            <div class="quality-switch" id="qualitySwitch" aria-label="Якість відео">
+              <button type="button" data-quality="1080">1080p</button>
+              <button class="active" type="button" data-quality="720">720p</button>
+              <button type="button" data-quality="480">480p</button>
+            </div>
+            <button class="fullscreen-button local-video-button" id="localVideoButton" type="button">Відкрити локальне відео</button>
+            <input id="localVideoInput" type="file" accept="video/*" hidden>
+            <button class="fullscreen-button" id="fullscreenButton" type="button">На весь екран</button>
+          </div>
+        </section>
+
+        <section class="episodes-section">
+          <div class="section-title-row"><h2>Серії</h2><span id="episodeGridCount"></span></div>
+          <div class="episode-grid" id="episodeGrid"></div>
+        </section>
+
+        <section class="comments-section">
+          <h2>Коментарі та відгуки</h2>
+          <form class="comment-form" id="commentForm">
+            <label class="visually-hidden" for="commentInput">Ваш відгук</label>
+            <textarea id="commentInput" rows="3" maxlength="1000" placeholder="Поділіться враженнями про це аніме..." required></textarea>
+            <button type="submit">Залишити відгук</button>
+          </form>
+          <div class="comment-list" id="commentList"></div>
+        </section>
+      </section>
+    </section>
+
+    <section class="chat-page" id="chatPage" hidden aria-labelledby="chatTitle">
+      <div class="chat-page-heading">
+        <p class="eyebrow">Спільнота</p>
+        <h1>Загальний чат анімешників</h1>
+        <p>Обговорюй улюблені тайтли з іншими глядачами.</p>
+      </div>
+      <section class="chat-panel" aria-labelledby="chatTitle">
+        <header class="chat-header">
+          <div><p class="eyebrow">Спільнота</p><h2 id="chatTitle">Загальний чат</h2></div>
+          <span class="online-dot" title="Чат доступний"></span>
+        </header>
+        <div class="chat-messages" id="chatMessages" aria-live="polite"></div>
+        <form class="chat-form" id="chatForm">
+          <label class="visually-hidden" for="chatInput">Повідомлення чату</label>
+          <input id="chatInput" type="text" maxlength="500" placeholder="Написати в чат..." autocomplete="off">
+          <button type="submit" aria-label="Надіслати">Надіслати</button>
+        </form>
+      </section>
+    </section>
+  </main>
+
+  <div class="modal-backdrop" id="authModal" hidden>
+    <section class="modal auth-modal" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+      <button class="modal-close" type="button" data-close-modal aria-label="Закрити">×</button>
+      <div class="auth-avatar" id="authAvatar">A</div>
+      <h2 id="authTitle">Вхід до AniStream</h2>
+      <p class="modal-lead">Продовж, щоб писати в чат і мати власну історію переглядів.</p>
+      <div class="auth-tabs" role="tablist">
+        <button class="active" type="button" data-auth-mode="login">Увійти</button>
+        <button type="button" data-auth-mode="register">Створити акаунт</button>
+      </div>
+      <form id="authForm">
+        <label>Нікнейм
+          <input id="authNickname" name="nickname" type="text" minlength="2" maxlength="24" required autocomplete="username">
+        </label>
+        <label>Пароль
+          <input id="authPassword" name="password" type="password" minlength="4" maxlength="64" required autocomplete="current-password">
+        </label>
+        <p class="form-error" id="authError" role="alert"></p>
+        <button class="primary-button" id="authSubmit" type="submit">Увійти</button>
+      </form>
+      <p class="developer-hint">Для панелі розробника введіть логін <strong>admin</strong>.</p>
+    </section>
+  </div>
+
+  <div class="modal-backdrop" id="adminModal" hidden>
+    <section class="modal admin-modal" role="dialog" aria-modal="true" aria-labelledby="adminTitle">
+      <button class="modal-close" type="button" data-close-admin aria-label="Закрити">×</button>
+      <h2 id="adminTitle">Панель розробника</h2>
+      <section class="catalog-admin-stats" aria-label="Статистика каталогу">
+        <h3>Статистика бази аніме</h3>
+        <div class="admin-stat-cards">
+          <div><strong id="adminAnimeCount">0</strong><span>тайтлів у базі</span></div>
+          <div><strong id="adminPagesCount">0</strong><span>сторінок завантажено</span></div>
+        </div>
+        <p id="adminCatalogStatus">Каталог ще завантажується.</p>
+        <button class="secondary-button" id="refreshCatalogButton" type="button">Оновити базу релізів</button>
+      </section>
+      <div class="admin-tabs" role="tablist">
+        <button class="active" type="button" data-admin-tab="chat">Повідомлення чату</button>
+        <button type="button" data-admin-tab="reports">Скарги <span id="adminReportCount"></span></button>
+      </div>
+      <div class="admin-tab active" data-admin-panel="chat">
+        <div class="admin-chat-toolbar">
+          <span>Керування повідомленнями загального чату</span>
+          <button class="secondary-button" id="adminClearChat" type="button">Очистити чат</button>
+        </div>
+        <div class="admin-chat-list" id="adminChatList"></div>
+      </div>
+      <div class="admin-tab" data-admin-panel="reports">
+        <div class="admin-chat-list" id="adminReportsList"></div>
+      </div>
+    </section>
+  </div>
+  <div class="toast-region" id="toastRegion" aria-live="polite"></div>
+</body>
+</html>
