@@ -6,6 +6,7 @@
   "use strict";
 
   const CVH_PUB_ID = "10808";
+  const MAL_ID_CACHE_KEY = "anistream_mal_id_cache";
   const DB = window.AniDatabase;
   const ADMIN_LOGIN = "admin";
   const ADMIN_PASSWORD = "1234";
@@ -1050,6 +1051,7 @@
   function cleanAnimeSearchName(value) {
     return String(value || "")
       .replace(/\([^)]*\)|\[[^\]]*\]|\{[^}]*\}/g, " ")
+      .split(/[:：]/, 1)[0]
       .replace(/(?:^|[\s([{])(?:tv|тв)\s*[-–—]?\s*\d+(?=$|[\s)\]}.])/giu, " ")
       .replace(/(?:^|[\s([{])\d+\s*(?:й|ий|st|nd|rd|th)?\s*(?:сезон|season)(?=$|[\s)\]}.])/giu, " ")
       .replace(/(?:^|[\s([{])(?:сезон|season)\s*\d+(?=$|[\s)\]}.])/giu, " ")
@@ -1062,11 +1064,46 @@
     return /^\d+$/.test(String(value ?? "").trim()) ? String(value).trim() : "";
   }
 
-  async function fetchJsonWithTimeout(url, timeoutMs = 7000) {
+  const malIdCache = new Map(
+    Object.entries(readStorage(MAL_ID_CACHE_KEY, {}))
+      .filter(([key, value]) => key && numericMalId(value))
+  );
+
+  function malIdCacheKeys(anime, names) {
+    const keys = names
+      .map((name) => cleanAnimeSearchName(name).toLocaleLowerCase())
+      .filter(Boolean);
+    if (anime.id && !String(anime.id).startsWith("jikan-") && anime.source !== "jikan") {
+      keys.push(`release:${anime.id}`);
+    }
+    return [...new Set(keys)];
+  }
+
+  function getCachedMalId(keys) {
+    for (const key of keys) {
+      const malId = numericMalId(malIdCache.get(key));
+      if (malId) return malId;
+    }
+    return "";
+  }
+
+  function cacheMalId(keys, malId) {
+    const validId = numericMalId(malId);
+    if (!validId) return "";
+    keys.forEach((key) => malIdCache.set(key, validId));
+    try {
+      writeStorage(MAL_ID_CACHE_KEY, Object.fromEntries(malIdCache));
+    } catch (error) {
+      console.warn("Не вдалося зберегти кеш MyAnimeList ID:", error);
+    }
+    return validId;
+  }
+
+  async function fetchJsonWithTimeout(url, timeoutMs = 7000, options = {}) {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      const response = await fetch(url, { signal: controller.signal });
+      const response = await fetch(url, { ...options, signal: controller.signal });
       if (!response.ok) throw new Error(`Request returned ${response.status}`);
       return await response.json();
     } finally {
@@ -1097,9 +1134,13 @@
     );
     if (!primaryName && !mainName) return "";
 
+    const cacheKeys = malIdCacheKeys(anime, [primaryName, mainName]);
+    const cachedId = getCachedMalId(cacheKeys);
+    if (cachedId) return cachedId;
+
     const searchJikan = async (name) => {
-      if (!name) return "";
-      const query = jikanQueryFor(name);
+      const query = cleanAnimeSearchName(name);
+      if (!query) return "";
       const payload = await fetchJsonWithTimeout(
         `${DB.api.jikanSearch}?q=${encodeURIComponent(query)}&limit=1&sfw=true`
       );
@@ -1108,42 +1149,38 @@
 
     try {
       const malId = await searchJikan(primaryName);
-      if (malId) return malId;
+      if (malId) return cacheMalId(cacheKeys, malId);
     } catch (error) {
       console.warn("Первинний пошук MAL ID у Jikan не вдався:", error);
     }
 
-    await new Promise((resolve) => setTimeout(resolve, 600));
-
-    if (mainName && mainName.toLocaleLowerCase() !== primaryName.toLocaleLowerCase()) {
-      try {
-        const malId = await searchJikan(mainName);
-        if (malId) return malId;
-      } catch (error) {
-        console.warn("Повторний пошук MAL ID у Jikan не вдався:", error);
-      }
-    }
-
-    const shikimoriName = mainName || primaryName;
-    if (shikimoriName) {
-      try {
-        const payload = await fetchJsonWithTimeout(
-          `https://shikimori.one/api/animes?search=${encodeURIComponent(shikimoriName)}&limit=1`
-        );
-        const malId = numericMalId(payload?.[0]?.id);
-        if (malId) return malId;
-      } catch (error) {
-        console.warn("Резервний пошук MAL ID у Shikimori не вдався:", error);
-      }
-    }
-
     const knownFallback = jikanFallbackQueryFor(primaryName);
-    if (knownFallback) {
+    if (knownFallback && cleanAnimeSearchName(knownFallback) !== primaryName) {
       try {
-        return await searchJikan(cleanAnimeSearchName(knownFallback));
+        const malId = await searchJikan(knownFallback);
+        if (malId) return cacheMalId(cacheKeys, malId);
       } catch (error) {
         console.warn("Додатковий пошук MAL ID у Jikan не вдався:", error);
       }
+    }
+
+    try {
+      const payload = await fetchJsonWithTimeout(
+        "https://graphql.anilist.co",
+        7000,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            query: "query ($search: String) { Media(search: $search, type: ANIME) { idMal } }",
+            variables: { search: primaryName || mainName }
+          })
+        }
+      );
+      const malId = numericMalId(payload.data?.Media?.idMal);
+      if (malId) return cacheMalId(cacheKeys, malId);
+    } catch (error) {
+      console.warn("Резервний пошук MAL ID в AniList не вдався:", error);
     }
 
     return "";
