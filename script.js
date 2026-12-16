@@ -159,16 +159,22 @@
 
   async function fetchJikanResults(query) {
     const search = async (term) => {
-      const response = await fetch(`${DB.api.jikanSearch}?q=${encodeURIComponent(term)}&limit=24&sfw=true`);
+      const response = await fetch(`${DB.api.jikanSearch}?q=${encodeURIComponent(term)}&limit=12`);
       if (!response.ok) throw new Error("Jikan search failed");
       return response.json();
     };
 
-    const results = await search(jikanQueryFor(query));
+    const results = await search(query);
     if (results.data?.length) return results;
 
+    const mappedQuery = jikanQueryFor(query);
+    if (mappedQuery !== query) {
+      const mappedResults = await search(mappedQuery);
+      if (mappedResults.data?.length) return mappedResults;
+    }
+
     const fallbackQuery = jikanFallbackQueryFor(query);
-    if (!fallbackQuery || fallbackQuery === jikanQueryFor(query)) return results;
+    if (!fallbackQuery || fallbackQuery === query || fallbackQuery === mappedQuery) return results;
     return search(fallbackQuery);
   }
 
@@ -718,7 +724,14 @@
 
     state.searchMode = true;
     state.activeSearchQuery = query;
-    state.loadedItems = state.catalogItems.filter((item) => matchesQuery(item, query));
+    const localMatches = state.catalogItems.filter((item) => matchesQuery(item, query));
+    state.loadedItems = localMatches;
+    if (query.length < 3) {
+      $("#catalogStatus").textContent = "Введіть щонайменше 3 символи для онлайн-пошуку.";
+      applyClientFilters();
+      return;
+    }
+
     $("#catalogStatus").textContent = "Шукаємо в AniLiberty, Jikan і завантаженому каталозі...";
     applyClientFilters();
 
@@ -745,7 +758,6 @@
       jikanItems = (payload.data || []).map(mapJikanAnime);
     }
 
-    const localMatches = state.catalogItems.filter((item) => matchesQuery(item, query));
     state.loadedItems = dedupeAnime([...aniItems, ...localMatches, ...jikanItems]);
     fillGenreFilter([...state.catalogItems, ...state.loadedItems]);
     applyClientFilters();
@@ -1203,6 +1215,50 @@
     } catch (error) {
       console.warn("Резервний пошук MAL ID в AniList не вдався:", error);
     }
+
+    try {
+      const query = encodeURIComponent(mainName || primaryName);
+      const payload = await fetchJsonWithTimeout(
+        `https://shikimori.one/api/animes?search=${query}&limit=1`
+      );
+      const malId = numericMalId(payload[0]?.id);
+      if (malId) return cacheMalId(cacheKeys, malId);
+    } catch (error) {
+      console.warn("Резервний пошук MAL ID у Shikimori не вдався:", error);
+    }
+
+    const localMalIds = {
+      "атака титанов": "16498",
+      "атака титанів": "16498",
+      "attack on titan": "16498",
+      "темный дворецкий": "4898",
+      "темний дворецький": "4898",
+      "black butler": "4898",
+      "поднятие уровня в одиночку": "52299",
+      "підняття рівня наодинці": "52299",
+      "solo leveling": "52299",
+      "магическая битва": "40748",
+      "магічна битва": "40748",
+      "jujutsu kaisen": "40748",
+      "клинок рассекающий демонов": "38000",
+      "demon slayer": "38000",
+      "человек бензопила": "44511",
+      "людина-бензопила": "44511",
+      "chainsaw man": "44511",
+      "наруто": "20",
+      naruto: "20",
+      "ван пис": "21",
+      "one piece": "21",
+      "блич": "269",
+      bleach: "269",
+      "тетрадь смерти": "1535",
+      "death note": "1535"
+    };
+    const localMalId = [primaryName, mainName]
+      .map((name) => cleanAnimeSearchName(name).toLocaleLowerCase())
+      .map((name) => localMalIds[name])
+      .find(Boolean);
+    if (localMalId) return cacheMalId(cacheKeys, localMalId);
 
     return "";
   }
@@ -1858,7 +1914,13 @@
         applyClientFilters();
         return;
       }
-      state.searchTimer = setTimeout(liveSearch, 400);
+      state.searchTimer = setTimeout(liveSearch, 500);
+    });
+    $("#searchInput").addEventListener("keydown", (event) => {
+      if (event.key !== "Enter") return;
+      event.preventDefault();
+      clearTimeout(state.searchTimer);
+      liveSearch();
     });
     $("#popularSearches").addEventListener("click", (event) => {
       const button = event.target.closest("[data-popular-query]");
