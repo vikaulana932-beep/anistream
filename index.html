@@ -5,14 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#111315">
   <title>AniStream — аніме разом</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%23ff3b30'/%3E%3Ctext x='50' y='72' font-size='65' font-family='Arial' font-weight='bold' fill='white' text-anchor='middle'%3EA%3C/text%3E%3C/svg%3E">
   <link rel="preconnect" href="https://aniliberty.top">
-  <link rel="preconnect" href="https://shikimori.io">
-  <link rel="stylesheet" href="style.css?v=20261217-4">
+  <link rel="stylesheet" href="style.css?v=20261216-6">
   <!-- Hls.js потрібен для відтворення потоків m3u8 з AniLiberty. -->
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.20/dist/hls.min.js" defer></script>
-  <script src="database.js?v=20261217-4" defer></script>
-  <script src="script.js?v=20261217-4" defer></script>
+  <script src="database.js?v=20261216-6" defer></script>
+  <script src="script.js?v=20261216-6" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -46,7 +44,7 @@
       <div id="homeCatalogView">
       <div class="catalog-heading">
         <div>
-          <p class="eyebrow">AniLibria + Shikimori</p>
+          <p class="eyebrow">AniLiberty</p>
           <h1>Знайди свій новий тайтл</h1>
         </div>
         <button class="filter-toggle" id="filterToggle" type="button" aria-expanded="false">
@@ -89,15 +87,14 @@
 
       <div class="catalog-status" id="catalogStatus" role="status"></div>
       <div class="anime-grid" id="animeGrid" aria-live="polite"></div>
-      <div class="scroll-sentinel" id="catalogSentinel" aria-hidden="true"></div>
-      <button class="load-more" id="loadMoreCatalog" type="button" hidden disabled>Завантаження всієї бази...</button>
+      <button class="load-more" id="loadMoreCatalog" type="button" hidden>Завантажити світові тайтли</button>
       </div>
 
       <section class="watch-page" id="watchPage" hidden aria-labelledby="watchTitle">
         <button class="back-to-catalog" id="backToCatalog" type="button">← Вийти / Назад до каталогу</button>
 
         <div class="watch-overview">
-          <img class="watch-poster" id="watchPoster" src="" alt="" loading="lazy">
+          <img class="watch-poster" id="watchPoster" src="" alt="">
           <div class="watch-information">
             <p class="eyebrow">Інформація про тайтл</p>
             <h1 id="watchTitle">Назва аніме</h1>
@@ -131,16 +128,17 @@
           </div>
           <div class="video-wrap" id="videoWrap">
             <video id="playerVideo" controls playsinline preload="metadata"></video>
-            <div class="cvh-player" id="cvhPlayer" hidden></div>
+            <iframe id="playerFrame" title="Відеоплеєр Kodik" allowfullscreen referrerpolicy="no-referrer-when-downgrade" hidden></iframe>
             <div class="video-placeholder" id="videoPlaceholder">
               <span>▶</span><p>Оберіть серію нижче, щоб почати перегляд</p>
             </div>
           </div>
           <div class="player-controls">
             <div class="player-provider-switch" id="playerProviderSwitch" role="group" aria-label="Джерело відеоплеєра">
-              <button class="active" type="button" data-player-provider="aniliberty" aria-pressed="true">AniLiberty</button>
-              <button type="button" data-player-provider="voice" aria-pressed="false">Усі озвучки</button>
+              <button class="active" type="button" data-player-provider="kodik" aria-pressed="true">Kodik</button>
+              <button type="button" data-player-provider="aniliberty" aria-pressed="false">AniLiberty</button>
             </div>
+            <a class="fullscreen-button external-player-link" id="externalPlayerLink" target="_blank" rel="noopener noreferrer" hidden>Відкрити плеєр окремо</a>
             <label id="voiceControl" hidden>Озвучка
               <select id="voiceSelect" aria-label="Вибрати озвучку"></select>
             </label>
@@ -149,6 +147,8 @@
               <button class="active" type="button" data-quality="720">720p</button>
               <button type="button" data-quality="480">480p</button>
             </div>
+            <button class="fullscreen-button local-video-button" id="localVideoButton" type="button">Відкрити локальне відео</button>
+            <input id="localVideoInput" type="file" accept="video/*" hidden>
             <button class="fullscreen-button" id="fullscreenButton" type="button">На весь екран</button>
           </div>
         </section>
