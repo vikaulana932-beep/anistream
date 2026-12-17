@@ -734,24 +734,29 @@ button { color: inherit; }
   background: #050606;
 }
 .video-wrap video { width: 100%; height: 100%; display: block; object-fit: contain; }
+video-player,
+#myPlayer {
+  display: block !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 450px !important;
+  background: #000;
+}
 .cvh-player {
   position: absolute;
   inset: 0;
+  z-index: 2;
   width: 100%;
   height: 100%;
-  overflow: hidden;
   background: #050606;
 }
-.cvh-player video-player {
-  width: 100%;
-  height: 100%;
-  display: block;
-}
+.cvh-loading,
 .cvh-unavailable {
   margin: 0;
   padding: 24px;
-  color: #c1c4c9;
+  color: #c7cbd1;
   text-align: center;
+  font-size: 12px;
 }
 .video-placeholder {
   position: absolute;
@@ -789,30 +794,6 @@ button { color: inherit; }
 }
 .player-provider-switch button:last-child { border-right: 0; }
 .player-provider-switch button.active { background: var(--brand); color: #fff; }
-.player-vpn-note {
-  flex-basis: 100%;
-  margin: -4px 0 0;
-  padding: 9px 11px;
-  border: 1px solid rgba(255, 255, 255, .08);
-  border-radius: 7px;
-  color: #c7cbd1;
-  background: rgba(255, 255, 255, .055);
-  font-size: 11px;
-  line-height: 1.45;
-}
-.player-vpn-note span {
-  display: inline-grid;
-  width: 18px;
-  height: 18px;
-  margin-right: 6px;
-  place-items: center;
-  border-radius: 50%;
-  color: #fff;
-  background: var(--brand);
-  font-size: 11px;
-  font-weight: 800;
-  vertical-align: -4px;
-}
 .player-controls label { width: 190px; margin: 0; color: #c1c4c9; }
 .player-controls select {
   width: 100%;
@@ -832,7 +813,6 @@ button { color: inherit; }
   font-size: 10px;
 }
 .fullscreen-button:hover { border-color: #787c84; }
-.local-video-button { color: #eee; }
 .quality-switch { display: flex; overflow: hidden; border-radius: 6px; }
 .quality-switch button {
   height: 36px;

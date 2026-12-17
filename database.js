@@ -1,4 +1,4 @@
-// AniStream — публічні налаштування AniLibria/AniLiberty, Shikimori, CVH та сховище.
+// AniStream — публічні налаштування AniLibria/AniLiberty, Shikimori та сховище.
 window.AniDatabase = {
   api: {
     mirrors: [
@@ -10,12 +10,6 @@ window.AniDatabase = {
     search: "/api/v1/app/search/releases",
     detail: "/api/v1/anime/releases",
     shikimori: "https://shikimori.io/api/animes"
-  },
-
-  cvh: {
-    script: "https://cdnvideohub.com",
-    publisherId: "10808",
-    aggregator: "mali"
   },
 
   storage: {

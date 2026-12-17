@@ -8,12 +8,11 @@
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%23ff3b30'/%3E%3Ctext x='50' y='72' font-size='65' font-family='Arial' font-weight='bold' fill='white' text-anchor='middle'%3EA%3C/text%3E%3C/svg%3E">
   <link rel="preconnect" href="https://aniliberty.top">
   <link rel="preconnect" href="https://shikimori.io">
-  <link rel="stylesheet" href="style.css?v=20261217-3">
+  <link rel="stylesheet" href="style.css?v=20261217-4">
   <!-- Hls.js потрібен для відтворення потоків m3u8 з AniLiberty. -->
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.20/dist/hls.min.js" defer></script>
-  <script async src="https://cdnvideohub.com"></script>
-  <script src="database.js?v=20261217-2" defer></script>
-  <script src="script.js?v=20261217-2" defer></script>
+  <script src="database.js?v=20261217-4" defer></script>
+  <script src="script.js?v=20261217-4" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -140,12 +139,8 @@
           <div class="player-controls">
             <div class="player-provider-switch" id="playerProviderSwitch" role="group" aria-label="Джерело відеоплеєра">
               <button class="active" type="button" data-player-provider="aniliberty" aria-pressed="true">AniLiberty</button>
-              <button type="button" data-player-provider="cvh" aria-pressed="false">Усі озвучки (CVH)</button>
+              <button type="button" data-player-provider="voice" aria-pressed="false">Усі озвучки</button>
             </div>
-            <p class="player-vpn-note" id="playerVpnNote" role="note">
-              <span aria-hidden="true">ⓘ</span>
-              Якщо плеєр «Усі озвучки (CVH)» не завантажується або залишається темним — користувачам з України потрібно увімкнути VPN (або дивіться через основний плеєр AniLiberty без VPN).
-            </p>
             <label id="voiceControl" hidden>Озвучка
               <select id="voiceSelect" aria-label="Вибрати озвучку"></select>
             </label>
@@ -154,8 +149,6 @@
               <button class="active" type="button" data-quality="720">720p</button>
               <button type="button" data-quality="480">480p</button>
             </div>
-            <button class="fullscreen-button local-video-button" id="localVideoButton" type="button">Відкрити локальне відео</button>
-            <input id="localVideoInput" type="file" accept="video/*" hidden>
             <button class="fullscreen-button" id="fullscreenButton" type="button">На весь екран</button>
           </div>
         </section>

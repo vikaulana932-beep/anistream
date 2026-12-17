@@ -38,7 +38,7 @@
     currentQuality: "720",
     playerProvider: "aniliberty",
     hls: null,
-    localVideoUrl: null,
+    cvhScriptPromise: null,
     historyExpanded: false
   };
 
@@ -248,6 +248,40 @@
       : release;
   }
 
+  function getCvhTitleId(anime) {
+    return String(
+      anime?._maliId ||
+      anime?._shikimoriId ||
+      anime?.mal?.id ||
+      anime?.malId ||
+      anime?.shikimori?.id ||
+      maliId(anime) ||
+      ""
+    );
+  }
+
+  function loadCvhScript() {
+    if (window.customElements?.get("video-player")) return Promise.resolve();
+    if (state.cvhScriptPromise) return state.cvhScriptPromise;
+
+    state.cvhScriptPromise = new Promise((resolve, reject) => {
+      const existing = document.querySelector('script[src="https://cdnvideohub.com"]');
+      if (existing) {
+        existing.addEventListener("load", resolve, { once: true });
+        existing.addEventListener("error", () => reject(new Error("CVH script unavailable")), { once: true });
+        return;
+      }
+
+      const script = document.createElement("script");
+      script.async = true;
+      script.src = "https://cdnvideohub.com";
+      script.onload = resolve;
+      script.onerror = () => reject(new Error("CVH script unavailable"));
+      document.head.append(script);
+    });
+    return state.cvhScriptPromise;
+  }
+
   function mapShikimoriAnime(anime) {
     const malId = String(anime.id || "");
     const preview = anime.image?.preview || anime.image?.original;
@@ -430,6 +464,17 @@
       }
     }, { rootMargin: "700px" });
     state.shikimoriObserver.observe($("#catalogSentinel"));
+  }
+
+  async function loadAllShikimoriPages() {
+    const generation = state.shikimoriGeneration;
+    while (state.shikimoriHasMore &&
+           generation === state.shikimoriGeneration &&
+           !state.searchMode) {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      if (generation !== state.shikimoriGeneration || state.searchMode) break;
+      await loadShikimoriPage(false);
+    }
   }
 
   async function loadAllCatalogPages() {
@@ -650,7 +695,7 @@
 
     const anilibriaId = selected._anilibriaId || (isAniLibriaAnime(selected) ? selected.id : "");
     if (!anilibriaId) {
-      setPlayerProvider("cvh");
+      setPlayerProvider("voice");
       return;
     }
 
@@ -670,7 +715,7 @@
         setPlayerProvider("aniliberty");
         selectEpisode(0);
       } else {
-        setPlayerProvider("cvh");
+        setPlayerProvider("voice");
         $("#videoPlaceholder").classList.remove("hidden");
         $("#videoPlaceholder").querySelector("p").textContent = "Публічні серії для цього тайтлу відсутні.";
       }
@@ -680,7 +725,7 @@
       $("#watchDescription").textContent = "Не вдалося завантажити повний опис. Спробуйте відкрити тайтл ще раз.";
       $("#episodeGrid").innerHTML = '<p class="episode-empty">Не вдалося завантажити серії.</p>';
       $("#videoPlaceholder").querySelector("p").textContent = "Потік серій тимчасово недоступний.";
-      setPlayerProvider("cvh");
+      setPlayerProvider("voice");
       console.error(error);
     }
   }
@@ -690,7 +735,7 @@
     state.currentEpisode = null;
     state.currentEpisodeIndex = 0;
     const anilibriaId = release._anilibriaId || (isAniLibriaAnime(release) ? release.id : "");
-    state.playerProvider = anilibriaId ? "aniliberty" : "cvh";
+    state.playerProvider = anilibriaId ? "aniliberty" : "voice";
     setPlayerProvider(state.playerProvider);
     $("#homeCatalogView").hidden = true;
     $("#watchPage").hidden = false;
@@ -884,10 +929,6 @@
     video.onerror = null;
     video.removeAttribute("src");
     video.load();
-    if (state.localVideoUrl) {
-      URL.revokeObjectURL(state.localVideoUrl);
-      state.localVideoUrl = null;
-    }
   }
 
   function setPlayerProvider(provider) {
@@ -899,30 +940,35 @@
     });
     const video = $("#playerVideo");
     const cvh = $("#cvhPlayer");
-    if (provider === "cvh") {
+    if (provider === "voice") {
       stopPlayerPlayback();
       video.hidden = true;
       $("#videoPlaceholder").classList.add("hidden");
       $("#voiceControl").hidden = true;
       $$("#qualitySwitch button").forEach((button) => button.disabled = true);
-      const titleId = String(
-        state.currentAnime?._maliId ||
-        state.currentAnime?.mal?.id ||
-        state.currentAnime?.malId ||
-        state.currentAnime?._shikimoriId ||
-        maliId(state.currentAnime) ||
-        ""
-      );
       cvh.hidden = false;
-      cvh.innerHTML = titleId
-        ? `<video-player
-  id="myPlayer"
-  data-publisher-id="10808"
-  data-aggregator="mali"
-  data-title-id="${escapeHtml(titleId)}"
-></video-player>`
-        : '<p class="cvh-unavailable">Для цього тайтлу немає ідентифікатора MAL/Shikimori.</p>';
-      $("#playerSourceNote").textContent = "CVH · Усі озвучки";
+      cvh.innerHTML = '<p class="cvh-loading">Завантаження плеєра...</p>';
+      $("#playerSourceNote").textContent = "Усі озвучки";
+      const titleId = getCvhTitleId(state.currentAnime);
+      if (!titleId) {
+        cvh.innerHTML = '<p class="cvh-unavailable">Для цього тайтлу немає ідентифікатора MAL/Shikimori.</p>';
+        return;
+      }
+      loadCvhScript()
+        .then(() => {
+          if (state.playerProvider !== "voice") return;
+          cvh.innerHTML = `
+            <video-player
+              id="myPlayer"
+              data-publisher-id="10808"
+              data-aggregator="mali"
+              data-title-id="${escapeHtml(titleId)}"
+            ></video-player>`;
+        })
+        .catch(() => {
+          if (state.playerProvider !== "voice") return;
+          cvh.innerHTML = '<p class="cvh-unavailable">Не вдалося завантажити плеєр усіх озвучок.</p>';
+        });
     } else if (provider === "aniliberty") {
       cvh.hidden = true;
       cvh.innerHTML = "";
@@ -930,32 +976,7 @@
       $$("#qualitySwitch button").forEach((button) => button.disabled = false);
       $("#playerSourceNote").textContent = "AniLiberty";
       loadEpisodeStream();
-    } else if (provider === "local") {
-      cvh.hidden = true;
-      cvh.innerHTML = "";
-      video.hidden = false;
-      $$("#qualitySwitch button").forEach((button) => button.disabled = true);
-      $("#playerSourceNote").textContent = "Локальний файл";
     }
-  }
-
-  function playLocalVideo(file) {
-    if (!file || (file.type && !file.type.startsWith("video/"))) {
-      showToast("Оберіть відеофайл.");
-      return;
-    }
-    setPlayerProvider("local");
-    stopPlayerPlayback();
-    state.localVideoUrl = URL.createObjectURL(file);
-    const video = $("#playerVideo");
-    video.src = state.localVideoUrl;
-    video.onloadeddata = () => $("#videoPlaceholder").classList.add("hidden");
-    video.onerror = () => {
-      $("#videoPlaceholder").classList.remove("hidden");
-      $("#videoPlaceholder").querySelector("p").textContent = "Браузер не може відтворити цей файл.";
-    };
-    $("#playerSourceNote").textContent = `Локальний файл · ${file.name}`;
-    video.load();
   }
 
   function getUsers() {
@@ -1474,11 +1495,6 @@
       const button = event.target.closest("[data-player-provider]");
       if (button) setPlayerProvider(button.dataset.playerProvider);
     });
-    $("#localVideoButton").addEventListener("click", () => $("#localVideoInput").click());
-    $("#localVideoInput").addEventListener("change", (event) => {
-      playLocalVideo(event.target.files?.[0]);
-      event.target.value = "";
-    });
     $("#episodeGrid").addEventListener("click", (event) => {
       const button = event.target.closest("[data-episode-index]");
       if (button) selectEpisode(Number(button.dataset.episodeIndex));
@@ -1580,6 +1596,7 @@
     fetchInitialCatalog(false);
     loadShikimoriPage(true);
     observeShikimoriLoading();
+    loadAllShikimoriPages();
   }
 
   document.addEventListener("DOMContentLoaded", init);
