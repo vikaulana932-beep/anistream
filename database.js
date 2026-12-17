@@ -1,13 +1,15 @@
-// database.js — налаштування API та назви ключів localStorage.
-// Змінюючи адреси тут, решта JavaScript-коду не потребує редагування.
-
+// database.js — публічні endpoints AniLiberty/AniLibria та ключі localStorage AniStream.
 window.AniDatabase = {
   api: {
-    catalog: "https://aniliberty.top/api/v1/anime/catalog/releases",
-    search: "https://aniliberty.top/api/v1/app/search/releases",
-    jikanSearch: "https://api.jikan.moe/v4/anime",
-    jikanTop: "https://api.jikan.moe/v4/top/anime",
-    detail: "https://aniliberty.top/api/v1/anime/releases"
+    mirrors: [
+      "https://aniliberty.top",
+      "https://anilibria.top",
+      "https://api.anilibria.tv"
+    ],
+    catalog: "/api/v1/anime/catalog/releases",
+    search: "/api/v1/app/search/releases",
+    detail: "/api/v1/anime/releases",
+    shikimori: "https://shikimori.io/api/animes"
   },
   storage: {
     users: "anistream_users",

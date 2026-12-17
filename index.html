@@ -6,11 +6,13 @@
   <meta name="theme-color" content="#111315">
   <title>AniStream — аніме разом</title>
   <link rel="preconnect" href="https://aniliberty.top">
-  <link rel="stylesheet" href="style.css?v=20261216-6">
+  <link rel="preconnect" href="https://shikimori.io">
+  <link rel="stylesheet" href="style.css?v=20261217-2">
   <!-- Hls.js потрібен для відтворення потоків m3u8 з AniLiberty. -->
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.20/dist/hls.min.js" defer></script>
-  <script src="database.js?v=20261216-6" defer></script>
-  <script src="script.js?v=20261216-6" defer></script>
+  <script async src="https://cdnvideohub.com"></script>
+  <script src="database.js?v=20261217-2" defer></script>
+  <script src="script.js?v=20261217-2" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -44,7 +46,7 @@
       <div id="homeCatalogView">
       <div class="catalog-heading">
         <div>
-          <p class="eyebrow">AniLiberty</p>
+          <p class="eyebrow">AniLibria + Shikimori</p>
           <h1>Знайди свій новий тайтл</h1>
         </div>
         <button class="filter-toggle" id="filterToggle" type="button" aria-expanded="false">
@@ -87,14 +89,15 @@
 
       <div class="catalog-status" id="catalogStatus" role="status"></div>
       <div class="anime-grid" id="animeGrid" aria-live="polite"></div>
-      <button class="load-more" id="loadMoreCatalog" type="button" hidden>Завантажити світові тайтли</button>
+      <div class="scroll-sentinel" id="catalogSentinel" aria-hidden="true"></div>
+      <button class="load-more" id="loadMoreCatalog" type="button" hidden disabled>Завантаження всієї бази...</button>
       </div>
 
       <section class="watch-page" id="watchPage" hidden aria-labelledby="watchTitle">
         <button class="back-to-catalog" id="backToCatalog" type="button">← Вийти / Назад до каталогу</button>
 
         <div class="watch-overview">
-          <img class="watch-poster" id="watchPoster" src="" alt="">
+          <img class="watch-poster" id="watchPoster" src="" alt="" loading="lazy">
           <div class="watch-information">
             <p class="eyebrow">Інформація про тайтл</p>
             <h1 id="watchTitle">Назва аніме</h1>
@@ -128,17 +131,16 @@
           </div>
           <div class="video-wrap" id="videoWrap">
             <video id="playerVideo" controls playsinline preload="metadata"></video>
-            <iframe id="playerFrame" title="Відеоплеєр Kodik" allowfullscreen referrerpolicy="no-referrer-when-downgrade" hidden></iframe>
+            <div class="cvh-player" id="cvhPlayer" hidden></div>
             <div class="video-placeholder" id="videoPlaceholder">
               <span>▶</span><p>Оберіть серію нижче, щоб почати перегляд</p>
             </div>
           </div>
           <div class="player-controls">
             <div class="player-provider-switch" id="playerProviderSwitch" role="group" aria-label="Джерело відеоплеєра">
-              <button class="active" type="button" data-player-provider="kodik" aria-pressed="true">Kodik</button>
-              <button type="button" data-player-provider="aniliberty" aria-pressed="false">AniLiberty</button>
+              <button class="active" type="button" data-player-provider="aniliberty" aria-pressed="true">AniLiberty</button>
+              <button type="button" data-player-provider="cvh" aria-pressed="false">Усі озвучки (CVH)</button>
             </div>
-            <a class="fullscreen-button external-player-link" id="externalPlayerLink" target="_blank" rel="noopener noreferrer" hidden>Відкрити плеєр окремо</a>
             <label id="voiceControl" hidden>Озвучка
               <select id="voiceSelect" aria-label="Вибрати озвучку"></select>
             </label>
