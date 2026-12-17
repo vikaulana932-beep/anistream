@@ -1,4 +1,4 @@
-// database.js — публічні endpoints AniLiberty/AniLibria та ключі localStorage AniStream.
+// AniStream — публічні налаштування AniLibria/AniLiberty, Shikimori, CVH та сховище.
 window.AniDatabase = {
   api: {
     mirrors: [
@@ -11,6 +11,13 @@ window.AniDatabase = {
     detail: "/api/v1/anime/releases",
     shikimori: "https://shikimori.io/api/animes"
   },
+
+  cvh: {
+    script: "https://cdnvideohub.com",
+    publisherId: "10808",
+    aggregator: "mali"
+  },
+
   storage: {
     users: "anistream_users",
     currentUser: "anistream_current_user",
@@ -20,5 +27,10 @@ window.AniDatabase = {
     animeComments: "anistream_anime_comments",
     history: "anistream_history",
     theme: "anistream_theme"
+  },
+
+  catalog: {
+    pageLimit: 50,
+    backgroundDelayMs: 400
   }
 };
