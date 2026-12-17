@@ -88,6 +88,41 @@ button { color: inherit; }
   align-items: center;
   gap: 8px;
 }
+.developer-header-button {
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 13px;
+  border: 1px solid #34383f;
+  border-radius: 8px;
+  color: #f4f5f7;
+  background: #25282c;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .08);
+  font-size: 12px;
+  font-weight: 800;
+  transition: border-color .16s ease, background .16s ease, transform .16s ease;
+}
+.developer-header-button:hover {
+  border-color: var(--brand);
+  background: #30343a;
+  transform: translateY(-1px);
+}
+.developer-header-button.admin {
+  border-color: var(--brand);
+  background: var(--brand);
+}
+.header-button-icon {
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  color: #fff;
+  background: var(--brand);
+  font-size: 10px;
+}
+.developer-header-button.admin .header-button-icon { background: rgba(255, 255, 255, .18); }
 .profile-menu-wrap { position: relative; }
 .profile-menu {
   position: absolute;
@@ -122,15 +157,34 @@ button { color: inherit; }
 }
 .auth-button {
   min-height: 40px;
-  padding: 0 16px;
-  border: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 180px;
+  padding: 0 12px;
+  border: 1px solid #34383f;
   border-radius: 8px;
   color: #fff;
-  background: var(--text);
+  background: #25282c;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .08);
   font-size: 13px;
   font-weight: 750;
+  transition: border-color .16s ease, background .16s ease, transform .16s ease;
 }
-.auth-button.admin { background: var(--brand); }
+.auth-button > span:not(.header-button-icon) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.auth-button:hover {
+  border-color: var(--brand);
+  background: #30343a;
+  transform: translateY(-1px);
+}
+.auth-button.admin {
+  border-color: var(--brand);
+  background: #25282c;
+}
 .admin-badge {
   display: inline-block;
   margin-left: 7px;
@@ -726,6 +780,42 @@ button { color: inherit; }
 }
 .watch-player-heading h2 { margin: 0; font-size: 14px; }
 .watch-player-heading span { color: #aeb2b8; font-size: 10px; }
+.franchise-block {
+  display: grid;
+  gap: 8px;
+  padding: 10px 14px;
+  border-top: 1px solid #30343a;
+  border-bottom: 1px solid #30343a;
+  background: #1d2024;
+}
+.franchise-block strong { color: #d8dadd; font-size: 11px; }
+.franchise-list {
+  display: flex;
+  gap: 7px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: thin;
+}
+.franchise-button {
+  min-height: 36px;
+  flex: 0 0 auto;
+  padding: 0 11px;
+  border: 1px solid #454951;
+  border-radius: 7px;
+  color: #cfd2d7;
+  background: #282b30;
+  font-size: 10px;
+  font-weight: 800;
+  white-space: nowrap;
+  transition: border-color .16s ease, background .16s ease, color .16s ease;
+}
+.franchise-button:hover { border-color: #777c84; color: #fff; }
+.franchise-button.active {
+  border-color: var(--brand);
+  color: #fff;
+  background: var(--brand);
+  box-shadow: 0 4px 14px rgba(189,42,49,.22);
+}
 .video-wrap {
   position: relative;
   width: 100%;
@@ -734,15 +824,6 @@ button { color: inherit; }
   background: #050606;
 }
 .video-wrap video { width: 100%; height: 100%; display: block; object-fit: contain; }
-.video-wrap iframe:not([hidden]) {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  width: 100%;
-  height: 100%;
-  border: 0;
-  background: #050606;
-}
 .video-placeholder {
   position: absolute;
   inset: 0;
@@ -755,6 +836,19 @@ button { color: inherit; }
 .video-placeholder span { font-size: 45px; }
 .video-placeholder p { color: #aaaeb5; font-size: 12px; }
 .video-placeholder.hidden { display: none; }
+.trailer-fallback-link {
+  min-height: 42px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0 14px;
+  border: 1px solid #4b4f55;
+  border-radius: 7px;
+  color: #fff;
+  background: rgba(189,42,49,.9);
+  text-decoration: none;
+  font-size: 12px;
+  font-weight: 800;
+}
 .player-controls {
   display: flex;
   align-items: end;
@@ -762,23 +856,6 @@ button { color: inherit; }
   gap: 14px;
   padding: 12px 14px;
 }
-.player-provider-switch {
-  display: flex;
-  overflow: hidden;
-  border: 1px solid #42454b;
-  border-radius: 6px;
-}
-.player-provider-switch button {
-  min-height: 36px;
-  padding: 0 12px;
-  border: 0;
-  border-right: 1px solid #42454b;
-  background: #25282c;
-  color: #c1c4c9;
-  font-size: 11px;
-}
-.player-provider-switch button:last-child { border-right: 0; }
-.player-provider-switch button.active { background: var(--brand); color: #fff; }
 .player-controls label { width: 190px; margin: 0; color: #c1c4c9; }
 .player-controls select {
   width: 100%;
@@ -798,13 +875,6 @@ button { color: inherit; }
   font-size: 10px;
 }
 .fullscreen-button:hover { border-color: #787c84; }
-.local-video-button { color: #eee; }
-.external-player-link {
-  display: inline-flex;
-  align-items: center;
-  text-decoration: none;
-}
-.external-player-link[hidden] { display: none; }
 .quality-switch { display: flex; overflow: hidden; border-radius: 6px; }
 .quality-switch button {
   height: 36px;
@@ -1024,6 +1094,18 @@ body.dark-theme .modal-close { background: #30333a; }
   .brand { font-size: 17px; }
   .brand-mark { width: 31px; height: 31px; }
   .icon-button { display: none; }
+  .header-actions { gap: 5px; }
+  .developer-header-button {
+    min-height: 38px;
+    max-width: 118px;
+    padding: 0 8px;
+  }
+  .developer-header-button > span:last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .header-button-icon { width: 20px; height: 20px; flex: 0 0 20px; }
   .auth-button { height: 38px; padding: 0 11px; }
   .page-shell { width: calc(100% - 20px); gap: 20px; }
   .catalog-heading h1 { font-size: 27px; }
@@ -1055,7 +1137,6 @@ body.dark-theme .modal-close { background: #30333a; }
   .watch-collections button { padding: 0 7px; font-size: 9px; }
   .player-controls { align-items: stretch; flex-direction: column; gap: 9px; }
   .player-controls label { width: 100%; }
-  .player-provider-switch { align-self: flex-start; }
   .quality-switch { align-self: flex-start; }
   .fullscreen-button { align-self: flex-start; }
   .watch-description, .episodes-section, .comments-section { padding: 13px; }
