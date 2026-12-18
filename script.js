@@ -60,6 +60,127 @@
     localStorage.setItem(key, JSON.stringify(value));
   }
 
+  const translations = {
+    uk: {
+      home: "Головна",
+      chat: "Чат",
+      random: "Випадкове",
+      login: "Вхід",
+      loginRegister: "Увійти / Реєстрація",
+      settings: "Налаштування",
+      adminPanel: "Панель керування",
+      logout: "Вийти",
+      searchPlaceholder: "Пошук за назвою...",
+      allGenres: "Усі жанри",
+      allYears: "Усі роки",
+      allTypes: "Усі типи",
+      authTitle: "Вхід до AniStream",
+      authLead: "Продовж, щоб писати в чат і мати власну історію переглядів.",
+      loginTab: "Увійти",
+      registerTab: "Створити акаунт",
+      nicknameLabel: "Нікнейм",
+      passwordLabel: "Пароль",
+      loginSubmit: "Увійти",
+      settingsTitle: "Налаштування",
+      languageLabel: "Мова інтерфейсу",
+      themeLabel: "Тема сайту",
+      themeLight: "Світла",
+      themeDark: "Темна",
+      saveSettings: "Зберегти налаштування",
+      historyTitle: "Історія перегляду",
+      viewAll: "Все >"
+    },
+    ru: {
+      home: "Главная",
+      chat: "Чат",
+      random: "Случайное",
+      login: "Вход",
+      loginRegister: "Войти / Регистрация",
+      settings: "Настройки",
+      adminPanel: "Панель управления",
+      logout: "Выйти",
+      searchPlaceholder: "Поиск по названию...",
+      allGenres: "Все жанры",
+      allYears: "Все годы",
+      allTypes: "Все типы",
+      authTitle: "Вход в AniStream",
+      authLead: "Продолжайте, чтобы писать в чат и иметь собственную историю просмотров.",
+      loginTab: "Войти",
+      registerTab: "Создать аккаунт",
+      nicknameLabel: "Никнейм",
+      passwordLabel: "Пароль",
+      loginSubmit: "Войти",
+      settingsTitle: "Настройки",
+      languageLabel: "Язык интерфейса",
+      themeLabel: "Тема сайта",
+      themeLight: "Светлая",
+      themeDark: "Темная",
+      saveSettings: "Сохранить настройки",
+      historyTitle: "История просмотров",
+      viewAll: "Все >"
+    },
+    en: {
+      home: "Home",
+      chat: "Chat",
+      random: "Random",
+      login: "Login",
+      loginRegister: "Login / Register",
+      settings: "Settings",
+      adminPanel: "Admin Panel",
+      logout: "Logout",
+      searchPlaceholder: "Search by title...",
+      allGenres: "All Genres",
+      allYears: "All Years",
+      allTypes: "All Types",
+      authTitle: "Sign in to AniStream",
+      authLead: "Continue to chat and keep track of your watch history.",
+      loginTab: "Sign In",
+      registerTab: "Create Account",
+      nicknameLabel: "Nickname",
+      passwordLabel: "Password",
+      loginSubmit: "Sign In",
+      settingsTitle: "Settings",
+      languageLabel: "Interface Language",
+      themeLabel: "Website Theme",
+      themeLight: "Light",
+      themeDark: "Dark",
+      saveSettings: "Save Settings",
+      historyTitle: "Watch History",
+      viewAll: "All >"
+    }
+  };
+
+  function getLang() {
+    return readStorage("anistream_lang_v2", "uk");
+  }
+
+  function setLang(lang) {
+    writeStorage("anistream_lang_v2", lang);
+    applyTranslations();
+  }
+
+  function t(key) {
+    const lang = getLang();
+    return translations[lang]?.[key] || translations.uk[key] || key;
+  }
+
+  function applyTranslations() {
+    const lang = getLang();
+    document.documentElement.lang = lang;
+    $$("[data-i18n]").forEach((el) => {
+      const key = el.dataset.i18n;
+      if (translations[lang]?.[key]) {
+        el.textContent = translations[lang][key];
+      }
+    });
+    const searchInput = $("#searchInput");
+    if (searchInput) searchInput.placeholder = t("searchPlaceholder");
+    const authSubmit = $("#authSubmit");
+    if (authSubmit) {
+      authSubmit.textContent = state.authMode === "login" ? t("loginTab") : t("registerTab");
+    }
+  }
+
   function escapeHtml(value) {
     return String(value ?? "")
       .replaceAll("&", "&amp;")
@@ -204,16 +325,23 @@
     for (const mirror of DB.api.mirrors) {
       try {
         const response = await fetch(mirror + path);
-        if (!response.ok) throw new Error(`API повернув статус ${response.status}`);
+        if (!response.ok) {
+          const errText = `API повернув статус ${response.status} для ${mirror + path}`;
+          console.error(errText);
+          throw new Error(errText);
+        }
         return await response.json();
       } catch (error) {
+        console.error("fetchApi error:", error);
         lastError = error;
       }
     }
+    console.error("All mirrors failed for path:", path, lastError);
     throw lastError || new Error("AniLiberty API недоступне");
   }
 
   function unwrapItems(payload) {
+    if (Array.isArray(payload)) return payload;
     return payload?.data || payload?.releases || payload?.items || payload?.value || [];
   }
 
@@ -310,39 +438,59 @@
       state.jikanHasMore = true;
       state.jikanAddedCount = 0;
       state.searchMode = false;
-      $("#searchInput").value = "";
-      $("#animeGrid").innerHTML = "";
+      state.searchQuery = "";
+      state.searchItems = [];
+      const searchInput = $("#searchInput");
+      if (searchInput) searchInput.value = "";
+      const animeGrid = $("#animeGrid");
+      if (animeGrid) animeGrid.innerHTML = "";
     }
     if (state.catalogLoading) return;
     const generation = state.catalogGeneration;
     state.catalogLoading = true;
-    setCatalogMessage("Завантажуємо перші 60 тайтлів...");
+    setCatalogMessage("Завантажуємо перші тайтли...");
+
+    const homeView = $("#homeCatalogView");
+    if (homeView) homeView.hidden = false;
+    const watchPage = $("#watchPage");
+    if (watchPage) watchPage.hidden = true;
+    const historyPage = $("#historyPage");
+    if (historyPage) historyPage.hidden = true;
+    const chatPage = $("#chatPage");
+    if (chatPage) chatPage.hidden = true;
 
     try {
-      const [firstPayload, secondPayload] = await Promise.all([
-        fetchApi(`${DB.api.catalog}?limit=50&page=1`),
-        fetchApi(`${DB.api.catalog}?limit=50&page=2`)
-      ]);
+      let payload = null;
+      try {
+        payload = await fetchApi(`${DB.api.catalog}?limit=60&page=1`);
+      } catch (err) {
+        console.error("Initial catalog page 1 failed:", err);
+        payload = await fetchApi(`${DB.api.catalog}?limit=60&page=1`);
+      }
       if (generation !== state.catalogGeneration) return;
 
-      const firstItems = unwrapItems(firstPayload).slice(0, 50);
-      const secondItems = unwrapItems(secondPayload).slice(0, 10);
-      const items = dedupeAnime([...firstItems, ...secondItems]).slice(0, INITIAL_CARD_COUNT);
-      const pagination = getPagination(firstPayload);
+      const items = unwrapItems(payload);
+      if (!items.length) {
+        const payload2 = await fetchApi(`${DB.api.catalog}?limit=60&page=2`);
+        if (generation !== state.catalogGeneration) return;
+        items.push(...unwrapItems(payload2));
+      }
+
+      const pagination = getPagination(payload);
       if (Number.isFinite(pagination.total)) state.catalogTotal = pagination.total;
 
       state.catalog = dedupeAnime([...state.catalog, ...items]);
       state.catalogPage = 2;
-      state.catalogPageOffset = 10;
-      state.catalogPagesLoaded = 2;
+      state.catalogPageOffset = 0;
+      state.catalogPagesLoaded = 1;
       state.catalogHasMore = true;
       fillGenreFilter(state.catalog);
       renderCatalog(state.catalog);
       updateCatalogStatus();
     } catch (error) {
+      console.error("loadInitialSixty critical error:", error);
       if (generation !== state.catalogGeneration) return;
-      console.error(error);
-      setCatalogMessage("Не вдалося завантажити стартову порцію AniLiberty.");
+      setCatalogMessage("Не вдалося завантажити каталог AniLiberty.");
     } finally {
       if (generation === state.catalogGeneration) state.catalogLoading = false;
     }
@@ -740,7 +888,23 @@
     }
 
     try {
-      const payload = await fetchApi(`${DB.api.detail}/${encodeURIComponent(releaseId)}`);
+      let payload = null;
+      const cleanId = encodeURIComponent(String(releaseId).trim());
+      const paths = [
+        `${DB.api.detail}/${cleanId}`,
+        `/api/v1/anime/releases/${cleanId}`,
+        `/api/v1/anime/catalog/releases/${cleanId}`
+      ];
+      for (const p of paths) {
+        try {
+          payload = await fetchApi(p);
+          if (payload) break;
+        } catch (_) {}
+      }
+      if (!payload) {
+        throw new Error("Не вдалося завантажити деталі релізу за жодним шляхом");
+      }
+
       if (requestId !== state.watchRequestId) return;
       const release = unwrapRelease(payload);
       state.currentAnime = release;
@@ -764,7 +928,7 @@
       $("#watchDescription").textContent = "Не вдалося завантажити повний опис.";
       $("#episodeGrid").innerHTML = '<p class="episode-empty">Не вдалося завантажити серії.</p>';
       $("#videoPlaceholder").querySelector("p").textContent = "Серії тимчасово недоступні.";
-      console.error(error);
+      console.error("openPlayer error:", error);
     }
   }
 
@@ -1101,43 +1265,27 @@
   function updateHeader() {
     const button = $("#authButton");
     state.currentUser = getCurrentUser();
-    const developerButton = $("#developerLoginButton");
     const adminButton = $("#openAdminButton");
     const logoutButton = $("#logoutButton");
     const regularLoginButton = $("#regularLoginButton");
-    const headerDeveloperButton = $("#developerHeaderButton");
+    const authTextSpan = $("#authButtonText");
 
     if (!state.currentUser) {
       button.classList.remove("admin");
-      button.innerHTML =
-        '<span class="header-button-icon" aria-hidden="true">⌁</span><span>Вхід</span>';
-      developerButton.hidden = false;
-      regularLoginButton.hidden = false;
-      adminButton.hidden = true;
-      logoutButton.hidden = true;
-      headerDeveloperButton.classList.remove("admin");
-      headerDeveloperButton.innerHTML =
-        '<span class="header-button-icon" aria-hidden="true">◆</span><span>Адмін</span>';
-      headerDeveloperButton.dataset.adminAction = "login";
+      if (authTextSpan) authTextSpan.textContent = t("login");
+      if (regularLoginButton) regularLoginButton.hidden = false;
+      if (adminButton) adminButton.hidden = true;
+      if (logoutButton) logoutButton.hidden = true;
       renderHistory();
       return;
     }
 
     const isAdmin = state.currentUser.role === "admin";
     button.classList.toggle("admin", isAdmin);
-    button.innerHTML =
-      '<span class="header-button-icon" aria-hidden="true">●</span>' +
-      `<span>${escapeHtml(state.currentUser.nickname)}</span>` +
-      ' <span aria-hidden="true">⌄</span>';
-    developerButton.hidden = true;
-    regularLoginButton.hidden = true;
-    adminButton.hidden = !isAdmin;
-    logoutButton.hidden = false;
-    headerDeveloperButton.classList.toggle("admin", isAdmin);
-    headerDeveloperButton.innerHTML = isAdmin
-      ? '<span class="header-button-icon" aria-hidden="true">◆</span><span>Панель керування</span>'
-      : '<span class="header-button-icon" aria-hidden="true">◆</span><span>Адмін</span>';
-    headerDeveloperButton.dataset.adminAction = isAdmin ? "open" : "login";
+    if (authTextSpan) authTextSpan.textContent = state.currentUser.nickname;
+    if (regularLoginButton) regularLoginButton.hidden = true;
+    if (adminButton) adminButton.hidden = !isAdmin;
+    if (logoutButton) logoutButton.hidden = false;
     renderHistory();
   }
 
@@ -1162,14 +1310,25 @@
     const nickname = $("#authNickname").value.trim();
     const password = $("#authPassword").value;
     const error = $("#authError");
+    const lowerNickname = nickname.toLowerCase();
+
     if (nickname.length < 2) {
-      error.textContent = "Нікнейм має містити щонайменше 2 символи.";
+      error.textContent = getLang() === "ru" ? "Никнейм должен содержать минимум 2 символа." : (getLang() === "en" ? "Nickname must be at least 2 characters." : "Нікнейм має містити щонайменше 2 символи.");
       return;
     }
+
     if (state.authMode === "register") {
+      if (lowerNickname === "admin" || lowerNickname === "адмін") {
+        error.textContent = getLang() === "ru" ? "Этот никнейм недоступен." : (getLang() === "en" ? "This nickname is unavailable." : "Цей нікнейм недоступний.");
+        return;
+      }
+      if (password.length < 6) {
+        error.textContent = getLang() === "ru" ? "Пароль должен содержать минимум 6 символов." : (getLang() === "en" ? "Password must be at least 6 characters." : "Пароль має містити щонайменше 6 символів.");
+        return;
+      }
       const users = getUsers();
-      if (users.some((user) => user.nickname.toLowerCase() === nickname.toLowerCase())) {
-        error.textContent = "Такий нікнейм уже зайнятий.";
+      if (users.some((user) => user.nickname.toLowerCase() === lowerNickname)) {
+        error.textContent = getLang() === "ru" ? "Это имя уже занято." : (getLang() === "en" ? "This name is already taken." : "Це ім'я вже зайняте.");
         return;
       }
       const user = { nickname, password, avatar: nickname[0].toUpperCase(), role: "user" };
@@ -1179,31 +1338,32 @@
       closeAuthModal();
       updateHeader();
       renderChat();
-      showToast("Акаунт створено.");
+      showToast(getLang() === "ru" ? "Аккаунт создан." : (getLang() === "en" ? "Account created." : "Акаунт створено."));
       return;
     }
-    if (nickname.toLowerCase() === ADMIN_LOGIN && password === ADMIN_PASSWORD) {
+
+    if (lowerNickname === ADMIN_LOGIN && password === ADMIN_PASSWORD) {
       const admin = { nickname: "admin", password: ADMIN_PASSWORD, avatar: "A", role: "admin" };
       writeStorage(DB.storage.currentUser, admin);
       closeAuthModal();
       updateHeader();
       renderChat();
-      showToast("Вхід розробника виконано");
-      openAdminModal();
+      showToast(getLang() === "ru" ? "Вход выполнен" : (getLang() === "en" ? "Login successful" : "Вхід виконано"));
       return;
     }
+
     const user = getUsers().find((item) =>
-      item.nickname.toLowerCase() === nickname.toLowerCase() && item.password === password
+      item.nickname.toLowerCase() === lowerNickname && item.password === password
     );
     if (!user) {
-      error.textContent = "Неправильний нікнейм або пароль.";
+      error.textContent = getLang() === "ru" ? "Неправильный никнейм или пароль." : (getLang() === "en" ? "Invalid nickname or password." : "Неправильний нікнейм або пароль.");
       return;
     }
     writeStorage(DB.storage.currentUser, user);
     closeAuthModal();
     updateHeader();
     renderChat();
-    showToast("Вхід виконано");
+    showToast(getLang() === "ru" ? "Вход выполнен" : (getLang() === "en" ? "Login successful" : "Вхід виконано"));
   }
 
   function logout() {
@@ -1441,10 +1601,10 @@
     const video = $("#playerVideo");
     const currentTime = Number.isFinite(progress?.currentTime)
       ? Math.max(0, progress.currentTime)
-      : Number.isFinite(video.currentTime) ? Math.max(0, video.currentTime) : 0;
+      : Number.isFinite(video?.currentTime) ? Math.max(0, video.currentTime) : 0;
     const duration = Number.isFinite(progress?.duration)
       ? Math.max(0, progress.duration)
-      : Number.isFinite(video.duration) ? Math.max(0, video.duration) : 0;
+      : Number.isFinite(video?.duration) ? Math.max(0, video.duration) : 0;
     const record = {
       id: itemId(release),
       title: titleOf(release),
@@ -1456,13 +1616,15 @@
       duration,
       time: Date.now()
     };
+    const targetId = String(record.id);
     const episodeKey = episodeNumber === null ? "unknown" : String(episodeNumber);
+
     history[user.nickname] = [
       record,
       ...userHistory.filter((item) => {
-        if (String(item.id) !== String(record.id)) return true;
+        if (String(item.id) !== targetId) return true;
         const previousEpisode = historyEpisodeNumber(item);
-        if (previousEpisode === null) return episodeNumber === null;
+        if (previousEpisode === null) return episodeNumber !== null;
         return String(previousEpisode) !== episodeKey;
       })
     ];
@@ -1514,29 +1676,52 @@
       </button>`;
   }
 
+  function updateHistoryArrowsVisibility() {
+    const strip = $("#historyList");
+    const prevButton = $("#historyPrevious");
+    const nextButton = $("#historyNext");
+    const user = getCurrentUser();
+    if (!user || !strip || !prevButton || !nextButton) {
+      if (prevButton) prevButton.hidden = true;
+      if (nextButton) nextButton.hidden = true;
+      return;
+    }
+    const hasItems = strip.querySelectorAll(".history-card").length > 0;
+    if (!hasItems || strip.scrollWidth <= strip.clientWidth + 2) {
+      prevButton.hidden = true;
+      nextButton.hidden = true;
+      return;
+    }
+    const scrollLeft = strip.scrollLeft;
+    const maxScrollLeft = strip.scrollWidth - strip.clientWidth;
+
+    prevButton.hidden = scrollLeft <= 4;
+    nextButton.hidden = scrollLeft >= maxScrollLeft - 4;
+  }
+
   function renderHistory() {
     const strip = $("#historyList");
     const fullList = $("#fullHistoryList");
-    const nextButton = $("#historyNext");
     const clearButton = $("#clearHistoryButton");
     const user = getCurrentUser();
     if (!user) {
       const message = '<p class="history-empty">Увійдіть, щоб зберігати історію перегляду.</p>';
       strip.innerHTML = message;
       fullList.innerHTML = message;
-      nextButton.hidden = true;
       clearButton.hidden = true;
+      updateHistoryArrowsVisibility();
       return;
     }
 
     const items = getUserHistory().slice().sort((left, right) =>
       Number(right.time || 0) - Number(left.time || 0)
     );
-    nextButton.hidden = items.length < 2;
     clearButton.hidden = items.length === 0;
     strip.innerHTML = items.length
       ? items.slice(0, 20).map(renderHistoryCard).join("")
       : '<p class="history-empty">Тут з’являться переглянуті серії.</p>';
+
+    updateHistoryArrowsVisibility();
 
     if (!items.length) {
       fullList.innerHTML = '<p class="history-empty">Історія перегляду поки порожня.</p>';
@@ -1684,28 +1869,34 @@
       $("#profileMenu").hidden = !$("#profileMenu").hidden;
     });
     $("#randomAnimeButton").addEventListener("click", openRandomAnime);
-    $("#developerHeaderButton").addEventListener("click", () => {
-      if ($("#developerHeaderButton").dataset.adminAction === "open") {
-        openAdminModal();
-        return;
-      }
-      setAuthMode("login");
-      openAuthModal();
-      $("#authNickname").value = "admin";
-      $("#authPassword").focus();
-    });
+    const developerHeaderBtn = $("#developerHeaderButton");
+    if (developerHeaderBtn) {
+      developerHeaderBtn.addEventListener("click", () => {
+        if (developerHeaderBtn.dataset.adminAction === "open") {
+          openAdminModal();
+          return;
+        }
+        setAuthMode("login");
+        openAuthModal();
+        $("#authNickname").value = "admin";
+        $("#authPassword").focus();
+      });
+    }
     $("#regularLoginButton").addEventListener("click", () => {
       $("#profileMenu").hidden = true;
       setAuthMode("login");
       openAuthModal();
     });
-    $("#developerLoginButton").addEventListener("click", () => {
-      $("#profileMenu").hidden = true;
-      setAuthMode("login");
-      openAuthModal();
-      $("#authNickname").value = "admin";
-      $("#authPassword").focus();
-    });
+    const developerLoginBtn = $("#developerLoginButton");
+    if (developerLoginBtn) {
+      developerLoginBtn.addEventListener("click", () => {
+        $("#profileMenu").hidden = true;
+        setAuthMode("login");
+        openAuthModal();
+        $("#authNickname").value = "admin";
+        $("#authPassword").focus();
+      });
+    }
     $("#openAdminButton").addEventListener("click", () => {
       $("#profileMenu").hidden = true;
       openAdminModal();
@@ -1839,7 +2030,13 @@
       writeStorage(DB.storage.theme, document.body.classList.contains("dark-theme") ? "dark" : "light");
       updateThemeButton();
     });
-    $("#historyToggle").addEventListener("click", openHistoryPage);
+    $("#openSettingsButton").addEventListener("click", openSettingsModal);
+    $("[data-close-settings]").addEventListener("click", closeSettingsModal);
+    $("#saveSettingsButton").addEventListener("click", saveSettings);
+    $("#settingsModal").addEventListener("click", (event) => {
+      if (event.target === $("#settingsModal")) closeSettingsModal();
+    });
+    $("#historyList").addEventListener("scroll", updateHistoryArrowsVisibility);
     $("#historyPrevious").addEventListener("click", () => {
       $("#historyList").scrollBy({ left: -$("#historyList").clientWidth * 0.8, behavior: "smooth" });
     });
@@ -1856,27 +2053,45 @@
     });
   }
 
-  function updateThemeButton() {
-    const button = $("#themeButton");
-    const isDark = document.body.classList.contains("dark-theme");
-    const action = isDark ? "Увімкнути світлу тему" : "Увімкнути темну тему";
-    button.textContent = isDark ? "☾" : "☀";
-    button.title = action;
-    button.setAttribute("aria-label", action);
+  function openSettingsModal() {
+    $("#profileMenu").hidden = true;
+    $("#languageSelect").value = getLang();
+    $("#settingsThemeSelect").value = document.body.classList.contains("dark-theme") ? "dark" : "light";
+    $("#settingsModal").hidden = false;
+  }
+
+  function closeSettingsModal() {
+    $("#settingsModal").hidden = true;
+  }
+
+  function saveSettings() {
+    const lang = $("#languageSelect").value;
+    const theme = $("#settingsThemeSelect").value;
+    setLang(lang);
+    if (theme === "dark") {
+      document.body.classList.add("dark-theme");
+    } else {
+      document.body.classList.remove("dark-theme");
+    }
+    writeStorage(DB.storage.theme, theme);
+    updateThemeButton();
+    closeSettingsModal();
+    showToast(lang === "ru" ? "Настройки сохранены" : (lang === "en" ? "Settings saved" : "Налаштування збережено"));
   }
 
   function init() {
     seedChat();
     fillYearFilter();
     bindEvents();
+    applyTranslations();
     updateHeader();
     renderChat();
     renderHistory();
     updateAdminReportCount();
     if (readStorage(DB.storage.theme, "light") === "dark") {
-      document.body.classList.add("dark-theme");
+      document.body.classList.add("dark-theme");  
+
     }
-    updateThemeButton();
     loadInitialSixty().finally(() => {
       loadFullCatalogInBackground();
       loadJikanCatalogInBackground();

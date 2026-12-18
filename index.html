@@ -7,7 +7,7 @@
   <title>AniStream — аніме разом</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%23ff3b30'/%3E%3Ctext x='50' y='72' font-size='65' font-family='Arial' font-weight='bold' fill='white' text-anchor='middle'%3EA%3C/text%3E%3C/svg%3E">
   <link rel="preconnect" href="https://aniliberty.top">
-  <link rel="stylesheet" href="style.css?v=20261217-11">
+  <link rel="stylesheet" href="style.css?v=20261218-2">
   <!-- Hls.js потрібен для відтворення потоків m3u8 з AniLiberty. -->
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.20/dist/hls.min.js" defer></script>
   <script src="database.js?v=20261217-11" defer></script>
@@ -15,30 +15,28 @@
 </head>
 <body>
   <header class="site-header">
-    <a class="brand" href="#" aria-label="AniStream, на головну">
+    <a class="brand" href="#home" data-page="home" aria-label="AniStream, на головну">
       <span class="brand-mark">A</span>
       <span>AniStream</span>
     </a>
     <nav class="main-nav" aria-label="Головна навігація">
-      <a class="active" href="#home" data-page="home">Головна</a>
-      <a href="#chat" data-page="chat">Чат</a>
+      <a class="active" href="#home" data-page="home" data-i18n="home">Головна</a>
+      <a href="#chat" data-page="chat" data-i18n="chat">Чат</a>
     </nav>
     <div class="header-actions">
       <button class="icon-button" id="themeButton" type="button" title="Увімкнути темну тему" aria-label="Увімкнути темну тему">☀</button>
       <button class="random-button" id="randomAnimeButton" type="button" title="Відкрити випадкове аніме" aria-label="Випадкове аніме">
-        <span aria-hidden="true">🎲</span><span class="random-label">Випадкове</span>
-      </button>
-      <button class="developer-header-button" id="developerHeaderButton" type="button">
-        <span class="header-button-icon" aria-hidden="true">◆</span>
-        <span>Адмін</span>
+        <span aria-hidden="true">🎲</span><span class="random-label" data-i18n="random">Випадкове</span>
       </button>
       <div class="profile-menu-wrap">
-        <button class="auth-button" id="authButton" type="button">Вхід</button>
+        <button class="auth-button" id="authButton" type="button">
+          <span class="header-button-icon" aria-hidden="true">⌁</span><span id="authButtonText" data-i18n="login">Вхід</span>
+        </button>
         <div class="profile-menu" id="profileMenu" hidden>
-          <button type="button" id="regularLoginButton">Увійти / Реєстрація</button>
-          <button type="button" id="developerLoginButton">Увійти як розробник</button>
-          <button type="button" id="openAdminButton" hidden>Панель розробника</button>
-          <button type="button" id="logoutButton" hidden>Вийти</button>
+          <button type="button" id="regularLoginButton" data-i18n="loginRegister">Увійти / Реєстрація</button>
+          <button type="button" id="openSettingsButton" data-i18n="settings">Налаштування</button>
+          <button type="button" id="openAdminButton" hidden data-i18n="adminPanel">Панель керування</button>
+          <button type="button" id="logoutButton" hidden data-i18n="logout">Вийти</button>
         </div>
       </div>
     </div>
@@ -59,15 +57,18 @@
 
       <section class="continue-block" id="history" aria-labelledby="continueTitle">
         <div class="continue-heading">
-          <h2 id="continueTitle">Історія перегляду</h2>
-          <button type="button" id="historyToggle">Все &gt;</button>
+          <h2 id="continueTitle">
+            <span class="continue-title-icon" aria-hidden="true">⏱</span>
+            <span data-i18n="historyTitle">Історія перегляду</span>
+          </h2>
+          <button type="button" id="historyToggle" data-i18n="viewAll">Все &gt;</button>
         </div>
         <div class="history-carousel">
           <button class="history-arrow history-previous" id="historyPrevious" type="button"
-            aria-label="Прокрутити історію ліворуч">&lt;</button>
+            aria-label="Прокрутити історію ліворуч" hidden>&lt;</button>
           <div class="history-list" id="historyList"></div>
           <button class="history-arrow history-next" id="historyNext" type="button"
-            aria-label="Прокрутити історію праворуч">&gt;</button>
+            aria-label="Прокрутити історію праворуч" hidden>&gt;</button>
         </div>
       </section>
 
@@ -90,7 +91,8 @@
         </select>
       </form>
 
-      <div class="anime-grid" id="animeGrid" aria-live="polite"></div>
+      <div class="catalog-status" id="catalogStatus" aria-live="polite"></div>
+      <div class="anime-grid" id="animeGrid"></div>
       <div class="scroll-sentinel" id="catalogSentinel" aria-hidden="true"></div>
       <button class="load-more" id="loadMoreCatalog" type="button" hidden disabled>Завантаження всієї бази...</button>
       </div>
@@ -220,23 +222,45 @@
     <section class="modal auth-modal" role="dialog" aria-modal="true" aria-labelledby="authTitle">
       <button class="modal-close" type="button" data-close-modal aria-label="Закрити">×</button>
       <div class="auth-avatar" id="authAvatar">A</div>
-      <h2 id="authTitle">Вхід до AniStream</h2>
-      <p class="modal-lead">Продовж, щоб писати в чат і мати власну історію переглядів.</p>
+      <h2 id="authTitle" data-i18n="authTitle">Вхід до AniStream</h2>
+      <p class="modal-lead" data-i18n="authLead">Продовж, щоб писати в чат і мати власну історію переглядів.</p>
       <div class="auth-tabs" role="tablist">
-        <button class="active" type="button" data-auth-mode="login">Увійти</button>
-        <button type="button" data-auth-mode="register">Створити акаунт</button>
+        <button class="active" type="button" data-auth-mode="login" data-i18n="loginTab">Увійти</button>
+        <button type="button" data-auth-mode="register" data-i18n="registerTab">Створити акаунт</button>
       </div>
       <form id="authForm">
-        <label>Нікнейм
+        <label><span data-i18n="nicknameLabel">Нікнейм</span>
           <input id="authNickname" name="nickname" type="text" minlength="2" maxlength="24" required autocomplete="username">
         </label>
-        <label>Пароль
+        <label><span data-i18n="passwordLabel">Пароль</span>
           <input id="authPassword" name="password" type="password" minlength="4" maxlength="64" required autocomplete="current-password">
         </label>
         <p class="form-error" id="authError" role="alert"></p>
-        <button class="primary-button" id="authSubmit" type="submit">Увійти</button>
+        <button class="primary-button" id="authSubmit" type="submit" data-i18n="loginSubmit">Увійти</button>
       </form>
-      <p class="developer-hint">Для панелі розробника введіть логін <strong>admin</strong>.</p>
+    </section>
+  </div>
+
+  <div class="modal-backdrop" id="settingsModal" hidden>
+    <section class="modal settings-modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <button class="modal-close" type="button" data-close-settings aria-label="Закрити">×</button>
+      <h2 id="settingsTitle" data-i18n="settingsTitle">Налаштування</h2>
+      <div class="settings-group" style="margin: 20px 0; text-align: left;">
+        <label style="display: block; margin-bottom: 8px; font-weight: 750;" data-i18n="languageLabel">Мова інтерфейсу</label>
+        <select id="languageSelect" style="width: 100%; height: 42px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-soft); color: var(--text); padding: 0 12px;">
+          <option value="uk">Українська</option>
+          <option value="ru">Русский</option>
+          <option value="en">English</option>
+        </select>
+      </div>
+      <div class="settings-group" style="margin: 20px 0; text-align: left;">
+        <label style="display: block; margin-bottom: 8px; font-weight: 750;" data-i18n="themeLabel">Тема сайту</label>
+        <select id="settingsThemeSelect" style="width: 100%; height: 42px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-soft); color: var(--text); padding: 0 12px;">
+          <option value="light" data-i18n="themeLight">Світла</option>
+          <option value="dark" data-i18n="themeDark">Темна</option>
+        </select>
+      </div>
+      <button class="primary-button" type="button" id="saveSettingsButton" data-i18n="saveSettings">Зберегти налаштування</button>
     </section>
   </div>
 
