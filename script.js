@@ -39,7 +39,9 @@
     currentEpisodeIndex: 0,
     currentQuality: "720",
     hls: null,
-    historyExpanded: false,
+    historyPauseEventsToIgnore: 0,
+    lastHistorySaveAt: 0,
+    historySeekHandler: null,
     catalogObserver: null
   };
 
@@ -284,7 +286,6 @@
       }
 
       updateCatalogStatus();
-      seedStarterHistory();
     } catch (error) {
       if (generation !== state.catalogGeneration) return;
       console.error(error);
@@ -338,7 +339,6 @@
       fillGenreFilter(state.catalog);
       renderCatalog(state.catalog);
       updateCatalogStatus();
-      seedStarterHistory();
     } catch (error) {
       if (generation !== state.catalogGeneration) return;
       console.error(error);
@@ -584,10 +584,14 @@
   }
 
   function setCatalogMessage(message) {
-    $("#catalogStatus").textContent = message;
+    const el = $("#catalogStatus");
+    if (el) el.textContent = message;
   }
 
   function updateCatalogStatus() {
+    if (!$("#watchPage").hidden && state.currentAnime) {
+      renderSimilarAnime(state.currentAnime);
+    }
     if (state.searchMode) return;
     const total = `Завантажено ${state.catalog.length.toLocaleString("uk-UA")} унікатальних тайтлів`;
     setCatalogMessage(state.catalogHasMore
@@ -709,18 +713,19 @@
     block.hidden = false;
   }
 
-  async function openPlayer(releaseId) {
+  async function openPlayer(releaseId, fallbackRelease = null, historyEntry = null) {
+    if (!$("#watchPage").hidden) saveCurrentPlaybackProgress(true);
     const requestId = ++state.watchRequestId;
     state.watchReturnPage = state.activePage;
     const selected = [...state.catalog, ...state.searchItems].find((item) =>
       itemId(item) === String(releaseId)
-    ) || { id: releaseId, name: { main: "Завантаження..." }, genres: [] };
+    ) || fallbackRelease || { id: releaseId, name: { main: "Завантаження..." }, genres: [] };
 
     state.currentAnime = selected;
     openWatchPage(selected);
-    saveHistory(selected);
 
     if (selected._source === "jikan") {
+      saveHistory(selected);
       const trailerUrl = selected.trailer?.embed_url || selected.trailer?.url;
       const searchUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(titleOf(selected) + " anime trailer")}`;
       $("#episodeGrid").innerHTML = '<p class="episode-empty">Прямі серії AniLiberty для цього тайтлу недоступні.</p>';
@@ -745,15 +750,53 @@
       renderAnimeComments();
       const episodes = release.episodes || [];
       renderEpisodeGrid(episodes);
-      if (episodes.length) selectEpisode(0);
-      else $("#videoPlaceholder").querySelector("p").textContent = "Серії для цього релізу відсутні.";
-      saveHistory(release);
+      if (episodes.length) {
+        const episodeIndex = historyEntry
+          ? findHistoryEpisodeIndex(episodes, historyEntry)
+          : 0;
+        selectEpisode(episodeIndex, historyEntry);
+      } else {
+        $("#videoPlaceholder").querySelector("p").textContent = "Серії для цього релізу відсутні.";
+        saveHistory(release);
+      }
     } catch (error) {
       if (requestId !== state.watchRequestId) return;
       $("#watchDescription").textContent = "Не вдалося завантажити повний опис.";
       $("#episodeGrid").innerHTML = '<p class="episode-empty">Не вдалося завантажити серії.</p>';
       $("#videoPlaceholder").querySelector("p").textContent = "Серії тимчасово недоступні.";
       console.error(error);
+    }
+  }
+
+  async function openRandomAnime() {
+    const button = $("#randomAnimeButton");
+    if (button.disabled) return;
+    button.disabled = true;
+
+    try {
+      const releases = state.catalog.filter((release) =>
+        itemId(release) && release._source !== "jikan"
+      );
+      let release;
+
+      if (releases.length) {
+        release = releases[Math.floor(Math.random() * releases.length)];
+      } else {
+        const payload = await fetchApi(`${DB.api.detail}/random`);
+        const result = unwrapRelease(payload);
+        release = Array.isArray(result) ? result[0] : result;
+        if (!release || typeof release !== "object" || !itemId(release)) {
+          throw new Error("AniLiberty random endpoint returned an invalid release");
+        }
+      }
+
+      if (state.activePage === "chat") navigateToPage("home");
+      await openPlayer(itemId(release), release);
+    } catch (error) {
+      console.error(error);
+      showToast("Не вдалося відкрити випадкове аніме. Спробуйте ще раз.");
+    } finally {
+      button.disabled = false;
     }
   }
 
@@ -767,6 +810,8 @@
       '<span>▶</span><p>Оберіть серію нижче, щоб почати перегляд</p>';
     $("#videoPlaceholder").style.pointerEvents = "none";
     $("#homeCatalogView").hidden = true;
+    $("#historyPage").hidden = true;
+    $("#chatPage").hidden = true;
     $("#watchPage").hidden = false;
     $("#episodeGrid").innerHTML = '<p class="episode-empty">Завантажуємо список серій...</p>';
     $("#currentEpisodeTitle").textContent = "Оберіть серію";
@@ -779,11 +824,15 @@
 
   function closeWatchPage() {
     state.watchRequestId += 1;
+    saveCurrentPlaybackProgress(true);
     stopPlayerPlayback();
     $("#franchiseBlock").hidden = true;
     $("#franchiseList").innerHTML = "";
     $("#watchPage").hidden = true;
-    $("#homeCatalogView").hidden = false;
+    const returnToHistory = state.watchReturnPage === "history";
+    $("#historyPage").hidden = !returnToHistory;
+    $("#chatPage").hidden = state.watchReturnPage !== "chat";
+    $("#homeCatalogView").hidden = returnToHistory || state.watchReturnPage === "chat";
     state.activePage = state.watchReturnPage;
     setActiveNavigation(state.activePage);
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -792,26 +841,74 @@
   function renderWatchDetails(release) {
     const originalTitle = release.name?.original || release.name?.alternative ||
       release.name?.english || release.title_english || "Оригінальну назву не вказано";
-    const type = release.type?.description || release.type?.value || release.type || "Тип не вказано";
+    const typeValue = String(release.type?.value || release.type || "").toUpperCase();
+    const typeLabels = {
+      TV: "ТВ",
+      MOVIE: "Фільм",
+      FILM: "Фільм",
+      OVA: "OVA",
+      ONA: "ONA",
+      SPECIAL: "Спецвипуск"
+    };
+    const type = typeLabels[typeValue] || release.type?.description || "Тип не вказано";
     const episodeCount = release.episodes_total ?? release.episodes?.length ?? "—";
     const rating = release.rating?.average ?? release.mal?.rating;
+    const statusValue = String(
+      release.status?.value || release.status?.description || release.status || ""
+    ).toUpperCase();
+    const isOngoing = release.is_ongoing || /ONGOING|AIRING/.test(statusValue);
 
     $("#watchPoster").src = posterUrl(release);
     $("#watchPoster").alt = titleOf(release);
     $("#watchTitle").textContent = titleOf(release);
     $("#watchOriginal").textContent = originalTitle;
-    $("#watchYear").textContent = release.year || "Рік невідомий";
-    $("#watchType").textContent = type;
-    $("#watchStatus").textContent = release.is_ongoing ? "Онгоїнг" : "Завершено";
+    $("#watchYear").textContent = `Рік: ${release.year || "—"}`;
+    $("#watchType").textContent = `Тип: ${type}`;
+    $("#watchStatus").textContent = `Статус: ${isOngoing ? "Онґоїнг" : "Вийшов"}`;
+    $("#watchStatus").classList.toggle("watch-status-ongoing", isOngoing);
     $("#watchEpisodeCount").textContent = `Серій: ${episodeCount}`;
-    $("#watchRating").textContent = rating ? `★ ${Number(rating).toFixed(1)}` : "★ Без оцінки";
+    $("#watchRating").textContent = rating ? `★ ${Number(rating).toFixed(1)}` : "★ —";
     $("#watchDescription").textContent = release.description || "Опис для цього тайтлу ще не додано.";
-    $("#watchGenres").innerHTML = (release.genres || []).map((genre) => {
-      const name = genre?.name || genre?.ru || genre?.label || genre;
-      return typeof name === "string" && name.trim()
-        ? `<button type="button" data-watch-genre="${escapeHtml(normalizeTitle(name))}">${escapeHtml(name.trim())}</button>`
-        : "";
-    }).join("");
+    $("#watchGenres").innerHTML = genreNames(release).map((name) =>
+      `<button type="button" data-watch-genre="${escapeHtml(normalizeTitle(name))}">${escapeHtml(name)}</button>`
+    ).join("");
+    renderSimilarAnime(release);
+  }
+
+  function genreNames(release) {
+    const genres = Array.isArray(release.genres) ? release.genres : [];
+    return [...new Set(genres
+      .map((genre) => genre?.name || genre?.ru || genre?.label || genre)
+      .filter((name) => typeof name === "string" && name.trim())
+      .map((name) => name.trim()))];
+  }
+
+  function renderSimilarAnime(release) {
+    const section = $("#similarAnimeSection");
+    const grid = $("#similarAnimeGrid");
+    const count = $("#similarAnimeCount");
+    const currentGenres = new Set(genreNames(release).map(normalizeTitle));
+    const currentId = itemId(release);
+    const similar = state.catalog
+      .filter((item) => itemId(item) && itemId(item) !== currentId)
+      .map((item) => {
+        const sharedGenres = genreNames(item).filter((genre) => currentGenres.has(normalizeTitle(genre)));
+        return { item, sharedGenres: [...new Set(sharedGenres)] };
+      })
+      .filter((entry) => entry.sharedGenres.length)
+      .sort((left, right) => right.sharedGenres.length - left.sharedGenres.length)
+      .slice(0, 6);
+
+    section.hidden = similar.length === 0;
+    count.textContent = similar.length ? `${similar.length} тайтлів` : "";
+    grid.innerHTML = similar.map(({ item, sharedGenres }) => `
+      <button class="similar-anime-card" type="button" data-similar-anime-id="${escapeHtml(itemId(item))}">
+        <img src="${escapeHtml(posterUrl(item))}" alt="" loading="lazy">
+        <span class="similar-anime-copy">
+          <strong>${escapeHtml(titleOf(item))}</strong>
+          <small>${escapeHtml(sharedGenres[0])}${item.year ? ` · ${escapeHtml(item.year)}` : ""}</small>
+        </span>
+      </button>`).join("");
   }
 
   function renderEpisodeGrid(episodes) {
@@ -825,17 +922,36 @@
       : '<p class="episode-empty">Список серій для цього тайтлу відсутній.</p>';
   }
 
-  function selectEpisode(index) {
+  function selectEpisode(index, historyEntry = null) {
     const episodes = state.currentAnime?.episodes || [];
     const episode = episodes[index];
     if (!episode) return;
+    if (state.currentEpisode) saveCurrentPlaybackProgress(true);
+    state.lastHistorySaveAt = 0;
     state.currentEpisodeIndex = index;
     state.currentEpisode = episode;
     $("#currentEpisodeTitle").textContent =
       `Серія ${episode.ordinal || index + 1}${episode.name ? ` · ${episode.name}` : ""}`;
     renderEpisodeGrid(episodes);
-    loadEpisodeStream();
-    saveHistory(state.currentAnime, episode, index);
+    loadEpisodeStream(historyEntry);
+    if (!historyEntry) {
+      saveHistory(state.currentAnime, episode, index, { currentTime: 0, duration: 0 });
+    }
+  }
+
+  function findHistoryEpisodeIndex(episodes, historyEntry) {
+    const episodeNumber = historyEpisodeNumber(historyEntry);
+    if (episodeNumber !== null) {
+      const matchingIndex = episodes.findIndex((episode, index) =>
+        String(episode.ordinal || index + 1) === String(episodeNumber)
+      );
+      if (matchingIndex >= 0) return matchingIndex;
+    }
+    if (Number.isInteger(historyEntry.episodeIndex) &&
+        episodes[historyEntry.episodeIndex]) {
+      return historyEntry.episodeIndex;
+    }
+    return 0;
   }
 
   function getEpisodeSource(episode, quality) {
@@ -856,7 +972,7 @@
     return "";
   }
 
-  function loadEpisodeStream() {
+  function loadEpisodeStream(historyEntry = null, resumePosition = null) {
     const episode = state.currentEpisode;
     const video = $("#playerVideo");
     if (!episode) return;
@@ -871,6 +987,33 @@
       $("#videoPlaceholder").querySelector("p").textContent = "Потік серії недоступний.";
       $("#playerSourceNote").textContent = "AniLiberty · Потік недоступний";
       return;
+    }
+
+    let restoredFromHistory = false;
+    const restoreHistoryPosition = () => {
+      if ((!historyEntry && resumePosition === null) ||
+          restoredFromHistory ||
+          video.readyState < 1) return;
+      const position = Math.max(
+        0,
+        Number(historyEntry ? historyEntry.currentTime : resumePosition) || 0
+      );
+      const duration = Number(video.duration);
+      if (position > 0) {
+        video.currentTime = Number.isFinite(duration) && duration > 0
+          ? Math.min(position, duration)
+          : position;
+      }
+      restoredFromHistory = true;
+      state.historySeekHandler = null;
+      saveHistory(state.currentAnime, episode, state.currentEpisodeIndex, {
+        currentTime: video.currentTime,
+        duration: video.duration
+      });
+    };
+    if (historyEntry || resumePosition !== null) {
+      state.historySeekHandler = restoreHistoryPosition;
+      video.addEventListener("loadedmetadata", restoreHistoryPosition, { once: true });
     }
 
     $("#videoPlaceholder").classList.remove("hidden");
@@ -906,6 +1049,7 @@
       $("#videoPlaceholder").querySelector("p").textContent =
         "Для HLS потрібен сучасний браузер.";
     }
+    if (video.readyState >= 1) restoreHistoryPosition();
   }
 
   function renderVoiceOptions() {
@@ -923,11 +1067,16 @@
   }
 
   function stopPlayerPlayback() {
+    const video = $("#playerVideo");
+    if (!video.paused) state.historyPauseEventsToIgnore += 1;
+    if (state.historySeekHandler) {
+      video.removeEventListener("loadedmetadata", state.historySeekHandler);
+      state.historySeekHandler = null;
+    }
     if (state.hls) {
       state.hls.destroy();
       state.hls = null;
     }
-    const video = $("#playerVideo");
     video.pause();
     video.onloadeddata = null;
     video.onloadedmetadata = null;
@@ -961,15 +1110,16 @@
     if (!state.currentUser) {
       button.classList.remove("admin");
       button.innerHTML =
-        '<span class="header-button-icon" aria-hidden="true">⌁</span><span>Увійти</span>';
+        '<span class="header-button-icon" aria-hidden="true">⌁</span><span>Вхід</span>';
       developerButton.hidden = false;
       regularLoginButton.hidden = false;
       adminButton.hidden = true;
       logoutButton.hidden = true;
       headerDeveloperButton.classList.remove("admin");
       headerDeveloperButton.innerHTML =
-        '<span class="header-button-icon" aria-hidden="true">◆</span><span>Розробник</span>';
+        '<span class="header-button-icon" aria-hidden="true">◆</span><span>Адмін</span>';
       headerDeveloperButton.dataset.adminAction = "login";
+      renderHistory();
       return;
     }
 
@@ -986,8 +1136,9 @@
     headerDeveloperButton.classList.toggle("admin", isAdmin);
     headerDeveloperButton.innerHTML = isAdmin
       ? '<span class="header-button-icon" aria-hidden="true">◆</span><span>Панель керування</span>'
-      : '<span class="header-button-icon" aria-hidden="true">◆</span><span>Розробник</span>';
+      : '<span class="header-button-icon" aria-hidden="true">◆</span><span>Адмін</span>';
     headerDeveloperButton.dataset.adminAction = isAdmin ? "open" : "login";
+    renderHistory();
   }
 
   function openAuthModal() {
@@ -1241,8 +1392,13 @@
   }
 
   function navigateToPage(page) {
+    if (page === "history") {
+      openHistoryPage();
+      return;
+    }
     if (page === "chat") {
       if (!$("#watchPage").hidden) closeWatchPage();
+      $("#historyPage").hidden = true;
       $("#homeCatalogView").hidden = true;
       $("#chatPage").hidden = false;
       state.activePage = "chat";
@@ -1251,76 +1407,200 @@
       return;
     }
     if (!$("#watchPage").hidden) closeWatchPage();
+    $("#historyPage").hidden = true;
     $("#chatPage").hidden = true;
     $("#homeCatalogView").hidden = false;
     resetCatalogFilters();
     state.ongoingOnly = page === "ongoing";
-    if (page === "history") {
-      state.historyExpanded = true;
-      $("#historyToggle").textContent = "Сховати історію";
-      renderHistory();
-    }
     state.activePage = page;
     setActiveNavigation(page);
     applyClientFilters();
   }
 
-  function saveHistory(release, episode = null, episodeIndex = 0) {
-    if (!state.currentUser) return;
+  function getUserHistory() {
+    const user = getCurrentUser();
+    if (!user) return [];
     const history = readStorage(DB.storage.history, {});
-    history[state.currentUser.nickname] = history[state.currentUser.nickname] || [];
-    const episodeNumber = episode?.ordinal || episodeIndex + 1;
+    return Array.isArray(history[user.nickname]) ? history[user.nickname] : [];
+  }
+
+  function historyEpisodeNumber(item) {
+    if (item.episodeOrdinal !== undefined && item.episodeOrdinal !== null) {
+      return item.episodeOrdinal;
+    }
+    const match = String(item.episodeLabel || "").match(/(?:серія|episode)\s*(\d+)/iu);
+    return match?.[1] || null;
+  }
+
+  function saveHistory(release, episode = null, episodeIndex = -1, progress = null) {
+    const user = getCurrentUser();
+    if (!user) return;
+    const history = readStorage(DB.storage.history, {});
+    const userHistory = Array.isArray(history[user.nickname]) ? history[user.nickname] : [];
+    const episodeNumber = episode?.ordinal ?? (episodeIndex >= 0 ? episodeIndex + 1 : null);
+    const video = $("#playerVideo");
+    const currentTime = Number.isFinite(progress?.currentTime)
+      ? Math.max(0, progress.currentTime)
+      : Number.isFinite(video.currentTime) ? Math.max(0, video.currentTime) : 0;
+    const duration = Number.isFinite(progress?.duration)
+      ? Math.max(0, progress.duration)
+      : Number.isFinite(video.duration) ? Math.max(0, video.duration) : 0;
     const record = {
       id: itemId(release),
       title: titleOf(release),
       poster: posterUrl(release),
-      episodeLabel: `Серія ${episodeNumber} • Нещодавно`,
-      time: Date.now(),
-      anime: release
+      episodeLabel: episodeNumber === null ? "Перегляд" : `Серія ${episodeNumber}`,
+      episodeOrdinal: episodeNumber,
+      episodeIndex: episodeIndex >= 0 ? episodeIndex : null,
+      currentTime,
+      duration,
+      time: Date.now()
     };
-    history[state.currentUser.nickname] = [
+    const episodeKey = episodeNumber === null ? "unknown" : String(episodeNumber);
+    history[user.nickname] = [
       record,
-      ...history[state.currentUser.nickname].filter((item) => String(item.id) !== String(record.id))
-    ].slice(0, 30);
+      ...userHistory.filter((item) => {
+        if (String(item.id) !== String(record.id)) return true;
+        const previousEpisode = historyEpisodeNumber(item);
+        if (previousEpisode === null) return episodeNumber === null;
+        return String(previousEpisode) !== episodeKey;
+      })
+    ];
     writeStorage(DB.storage.history, history);
     renderHistory();
   }
 
-  function seedStarterHistory() {
-    const user = getCurrentUser();
-    if (!user || !state.catalog.length) return;
-    const history = readStorage(DB.storage.history, {});
-    if (history[user.nickname]?.length) return;
-    history[user.nickname] = state.catalog.slice(0, 3).map((anime, index) => ({
-      id: itemId(anime),
-      title: titleOf(anime),
-      poster: posterUrl(anime),
-      episodeLabel: "Серія 1 • Нещодавно",
-      time: Date.now() - index * 60000
-    }));
-    writeStorage(DB.storage.history, history);
-    renderHistory();
+  function saveCurrentPlaybackProgress(force = false) {
+    if (!state.currentAnime || !state.currentEpisode) return;
+    const now = Date.now();
+    if (!force && now - state.lastHistorySaveAt < 5000) return;
+    state.lastHistorySaveAt = now;
+    const video = $("#playerVideo");
+    saveHistory(state.currentAnime, state.currentEpisode, state.currentEpisodeIndex, {
+      currentTime: video.currentTime,
+      duration: video.duration
+    });
+  }
+
+  function formatHistoryTime(seconds) {
+    const total = Math.max(0, Math.floor(Number(seconds) || 0));
+    const hours = Math.floor(total / 3600);
+    const minutes = Math.floor((total % 3600) / 60);
+    const remainder = total % 60;
+    return [hours, minutes, remainder].map((part) => String(part).padStart(2, "0")).join(":");
+  }
+
+  function renderHistoryCard(item) {
+    const episodeNumber = historyEpisodeNumber(item);
+    const currentTime = Number(item.currentTime) || 0;
+    const duration = Number(item.duration) || 0;
+    const progress = duration > 0 ? Math.min(100, currentTime / duration * 100) : 0;
+    const timeLabel = `${formatHistoryTime(currentTime)} / ${formatHistoryTime(duration)}`;
+    const episodeLabel = episodeNumber === null ? "Перегляд" : `Серія ${episodeNumber}`;
+    return `
+      <button class="history-card" type="button"
+        data-history-id="${escapeHtml(item.id)}"
+        data-history-episode="${escapeHtml(episodeNumber === null ? "unknown" : episodeNumber)}"
+        aria-label="Відкрити ${escapeHtml(item.title)}, ${escapeHtml(episodeLabel)}, ${escapeHtml(timeLabel)}">
+        <span class="history-poster">
+          <img src="${escapeHtml(item.poster || posterUrl(item.anime))}" alt="" loading="lazy">
+          <span class="history-card-overlay">
+            <span>${escapeHtml(episodeLabel)}</span>
+            <span class="history-time">${escapeHtml(timeLabel)}</span>
+          </span>
+          <span class="history-progress"><span style="width:${progress}%"></span></span>
+        </span>
+        <span class="history-title">${escapeHtml(item.title || "Аніме")}</span>
+      </button>`;
   }
 
   function renderHistory() {
-    const list = $("#historyList");
+    const strip = $("#historyList");
+    const fullList = $("#fullHistoryList");
+    const nextButton = $("#historyNext");
+    const clearButton = $("#clearHistoryButton");
     const user = getCurrentUser();
     if (!user) {
-      list.innerHTML = '<p class="catalog-status">Увійдіть, щоб зберігати перегляди.</p>';
+      const message = '<p class="history-empty">Увійдіть, щоб зберігати історію перегляду.</p>';
+      strip.innerHTML = message;
+      fullList.innerHTML = message;
+      nextButton.hidden = true;
+      clearButton.hidden = true;
       return;
     }
+
+    const items = getUserHistory().slice().sort((left, right) =>
+      Number(right.time || 0) - Number(left.time || 0)
+    );
+    nextButton.hidden = items.length < 2;
+    clearButton.hidden = items.length === 0;
+    strip.innerHTML = items.length
+      ? items.slice(0, 20).map(renderHistoryCard).join("")
+      : '<p class="history-empty">Тут з’являться переглянуті серії.</p>';
+
+    if (!items.length) {
+      fullList.innerHTML = '<p class="history-empty">Історія перегляду поки порожня.</p>';
+      return;
+    }
+
+    const groups = new Map();
+    items.forEach((item) => {
+      const date = new Date(Number(item.time) || 0);
+      const key = `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+      if (!groups.has(key)) groups.set(key, { date, items: [] });
+      groups.get(key).items.push(item);
+    });
+    const monthNames = ["Січ", "Лют", "Бер", "Кві", "Тра", "Чер", "Лип", "Сер", "Вер", "Жов", "Лис", "Гру"];
+    fullList.innerHTML = [...groups.values()].map(({ date, items: dayItems }) => `
+      <section class="history-day">
+        <h2>${date.getDate()} ${monthNames[date.getMonth()]}</h2>
+        <div class="history-day-grid">${dayItems.map(renderHistoryCard).join("")}</div>
+      </section>`).join("");
+  }
+
+  function openHistoryPage() {
+    $("#homeCatalogView").hidden = true;
+    $("#watchPage").hidden = true;
+    $("#chatPage").hidden = true;
+    $("#historyPage").hidden = false;
+    state.activePage = "history";
+    setActiveNavigation("history");
+    renderHistory();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function closeHistoryPage() {
+    $("#historyPage").hidden = true;
+    $("#homeCatalogView").hidden = false;
+    state.activePage = "home";
+    setActiveNavigation("home");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function clearHistory() {
+    const user = getCurrentUser();
+    if (!user) return;
+    if (!window.confirm("Очистити всю історію перегляду?")) return;
     const history = readStorage(DB.storage.history, {});
-    const items = history[user.nickname] || [];
-    const visibleCount = state.historyExpanded ? items.length : 4;
-    list.innerHTML = items.slice(0, visibleCount).map((item) => `
-      <article class="history-item" data-history-id="${escapeHtml(item.id)}" role="button"
-        aria-label="Відкрити ${escapeHtml(item.title)}" tabindex="0">
-        <img src="${escapeHtml(item.poster)}" alt="" loading="lazy">
-        <div class="history-copy">
-          <strong>${escapeHtml(item.title)}</strong>
-          <span>${escapeHtml(item.episodeLabel || "Нещодавно")}</span>
-        </div>
-      </article>`).join("") || '<p class="catalog-status">Тут з’являться переглянуті тайтли.</p>';
+    history[user.nickname] = [];
+    writeStorage(DB.storage.history, history);
+    renderHistory();
+  }
+
+  function openHistoryCard(card) {
+    const episode = card.dataset.historyEpisode || "unknown";
+    const item = getUserHistory().find((entry) =>
+      String(entry.id) === card.dataset.historyId &&
+      String(historyEpisodeNumber(entry) ?? "unknown") === episode
+    );
+    if (!item) return;
+    const fallbackRelease = item.anime || {
+      id: item.id,
+      title: item.title,
+      name: { main: item.title },
+      poster: { preview: item.poster }
+    };
+    openPlayer(item.id, fallbackRelease, item);
   }
 
   // Admin panel
@@ -1403,6 +1683,7 @@
     $("#authButton").addEventListener("click", () => {
       $("#profileMenu").hidden = !$("#profileMenu").hidden;
     });
+    $("#randomAnimeButton").addEventListener("click", openRandomAnime);
     $("#developerHeaderButton").addEventListener("click", () => {
       if ($("#developerHeaderButton").dataset.adminAction === "open") {
         openAdminModal();
@@ -1477,12 +1758,26 @@
       const button = event.target.closest("[data-episode-index]");
       if (button) selectEpisode(Number(button.dataset.episodeIndex));
     });
+    $("#playerVideo").addEventListener("timeupdate", () => {
+      if (!$("#playerVideo").paused) saveCurrentPlaybackProgress();
+    });
+    $("#playerVideo").addEventListener("pause", () => {
+      if (state.historyPauseEventsToIgnore > 0) {
+        state.historyPauseEventsToIgnore -= 1;
+        return;
+      }
+      saveCurrentPlaybackProgress(true);
+    });
+    $("#playerVideo").addEventListener("ended", () => saveCurrentPlaybackProgress(true));
+    window.addEventListener("pagehide", () => saveCurrentPlaybackProgress(true));
     $("#qualitySwitch").addEventListener("click", (event) => {
       const button = event.target.closest("[data-quality]");
       if (!button) return;
+      const resumePosition = $("#playerVideo").currentTime;
+      saveCurrentPlaybackProgress(true);
       state.currentQuality = button.dataset.quality;
       $$("#qualitySwitch button").forEach((item) => item.classList.toggle("active", item === button));
-      loadEpisodeStream();
+      loadEpisodeStream(null, resumePosition);
     });
     $("#voiceSelect").addEventListener("change", (event) => {
       if (state.hls) state.hls.audioTrack = Number(event.target.value);
@@ -1502,6 +1797,10 @@
       closeWatchPage();
       $("#genreFilter").value = button.dataset.watchGenre;
       applyClientFilters();
+    });
+    $("#similarAnimeGrid").addEventListener("click", (event) => {
+      const button = event.target.closest("[data-similar-anime-id]");
+      if (button) openPlayer(button.dataset.similarAnimeId);
     });
     $("#commentForm").addEventListener("submit", postAnimeComment);
     $$("[data-close-admin]").forEach((button) => button.addEventListener("click", closeAdminModal));
@@ -1538,16 +1837,32 @@
     $("#themeButton").addEventListener("click", () => {
       document.body.classList.toggle("dark-theme");
       writeStorage(DB.storage.theme, document.body.classList.contains("dark-theme") ? "dark" : "light");
+      updateThemeButton();
     });
-    $("#historyToggle").addEventListener("click", () => {
-      state.historyExpanded = !state.historyExpanded;
-      $("#historyToggle").textContent = state.historyExpanded ? "Сховати історію" : "Вся історія";
-      renderHistory();
+    $("#historyToggle").addEventListener("click", openHistoryPage);
+    $("#historyPrevious").addEventListener("click", () => {
+      $("#historyList").scrollBy({ left: -$("#historyList").clientWidth * 0.8, behavior: "smooth" });
     });
-    $("#historyList").addEventListener("click", (event) => {
-      const item = event.target.closest("[data-history-id]");
-      if (item) openPlayer(item.dataset.historyId);
+    $("#historyNext").addEventListener("click", () => {
+      $("#historyList").scrollBy({ left: $("#historyList").clientWidth * 0.8, behavior: "smooth" });
     });
+    $("#backFromHistory").addEventListener("click", closeHistoryPage);
+    $("#clearHistoryButton").addEventListener("click", clearHistory);
+    ["#historyList", "#fullHistoryList"].forEach((selector) => {
+      $(selector).addEventListener("click", (event) => {
+        const card = event.target.closest("[data-history-id]");
+        if (card) openHistoryCard(card);
+      });
+    });
+  }
+
+  function updateThemeButton() {
+    const button = $("#themeButton");
+    const isDark = document.body.classList.contains("dark-theme");
+    const action = isDark ? "Увімкнути світлу тему" : "Увімкнути темну тему";
+    button.textContent = isDark ? "☾" : "☀";
+    button.title = action;
+    button.setAttribute("aria-label", action);
   }
 
   function init() {
@@ -1561,6 +1876,7 @@
     if (readStorage(DB.storage.theme, "light") === "dark") {
       document.body.classList.add("dark-theme");
     }
+    updateThemeButton();
     loadInitialSixty().finally(() => {
       loadFullCatalogInBackground();
       loadJikanCatalogInBackground();

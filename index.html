@@ -21,19 +21,19 @@
     </a>
     <nav class="main-nav" aria-label="Головна навігація">
       <a class="active" href="#home" data-page="home">Головна</a>
-      <a href="#ongoing" data-page="ongoing">Онгоїнги</a>
-      <a href="#catalog" data-page="catalog">Каталог</a>
-      <a href="#history" data-page="history">Історія</a>
       <a href="#chat" data-page="chat">Чат</a>
     </nav>
     <div class="header-actions">
-      <button class="icon-button" id="themeButton" type="button" title="Змінити тему" aria-label="Змінити тему">☼</button>
+      <button class="icon-button" id="themeButton" type="button" title="Увімкнути темну тему" aria-label="Увімкнути темну тему">☀</button>
+      <button class="random-button" id="randomAnimeButton" type="button" title="Відкрити випадкове аніме" aria-label="Випадкове аніме">
+        <span aria-hidden="true">🎲</span><span class="random-label">Випадкове</span>
+      </button>
       <button class="developer-header-button" id="developerHeaderButton" type="button">
         <span class="header-button-icon" aria-hidden="true">◆</span>
-        <span>Розробник</span>
+        <span>Адмін</span>
       </button>
       <div class="profile-menu-wrap">
-        <button class="auth-button" id="authButton" type="button">Увійти / Реєстрація</button>
+        <button class="auth-button" id="authButton" type="button">Вхід</button>
         <div class="profile-menu" id="profileMenu" hidden>
           <button type="button" id="regularLoginButton">Увійти / Реєстрація</button>
           <button type="button" id="developerLoginButton">Увійти як розробник</button>
@@ -59,10 +59,16 @@
 
       <section class="continue-block" id="history" aria-labelledby="continueTitle">
         <div class="continue-heading">
-          <h2 id="continueTitle">Продовжити перегляд</h2>
-          <button type="button" id="historyToggle">Вся історія</button>
+          <h2 id="continueTitle">Історія перегляду</h2>
+          <button type="button" id="historyToggle">Все &gt;</button>
         </div>
-        <div class="history-list" id="historyList"></div>
+        <div class="history-carousel">
+          <button class="history-arrow history-previous" id="historyPrevious" type="button"
+            aria-label="Прокрутити історію ліворуч">&lt;</button>
+          <div class="history-list" id="historyList"></div>
+          <button class="history-arrow history-next" id="historyNext" type="button"
+            aria-label="Прокрутити історію праворуч">&gt;</button>
+        </div>
       </section>
 
       <form class="filters" id="filtersForm">
@@ -84,27 +90,30 @@
         </select>
       </form>
 
-      <div class="catalog-status" id="catalogStatus" role="status"></div>
       <div class="anime-grid" id="animeGrid" aria-live="polite"></div>
       <div class="scroll-sentinel" id="catalogSentinel" aria-hidden="true"></div>
       <button class="load-more" id="loadMoreCatalog" type="button" hidden disabled>Завантаження всієї бази...</button>
       </div>
 
       <section class="watch-page" id="watchPage" hidden aria-labelledby="watchTitle">
-        <button class="back-to-catalog" id="backToCatalog" type="button">← Вийти / Назад до каталогу</button>
+        <button class="back-to-catalog" id="backToCatalog" type="button">← Назад до списку</button>
 
         <div class="watch-overview">
-          <img class="watch-poster" id="watchPoster" src="" alt="" loading="lazy">
+          <div class="watch-poster-wrap">
+            <img class="watch-poster" id="watchPoster" src="" alt="" loading="lazy">
+            <span class="watch-rating" id="watchRating">★ —</span>
+          </div>
           <div class="watch-information">
-            <p class="eyebrow">Інформація про тайтл</p>
-            <h1 id="watchTitle">Назва аніме</h1>
-            <p class="watch-original" id="watchOriginal"></p>
+            <div class="watch-title-block">
+              <p class="eyebrow">Інформація про тайтл</p>
+              <h1 id="watchTitle">Назва аніме</h1>
+              <p class="watch-original" id="watchOriginal"></p>
+            </div>
             <div class="watch-facts">
               <span id="watchYear"></span>
               <span id="watchType"></span>
               <span id="watchStatus"></span>
               <span id="watchEpisodeCount"></span>
-              <span id="watchRating"></span>
             </div>
             <div class="watch-genres" id="watchGenres" aria-label="Жанри"></div>
             <div class="watch-collections" id="watchCollections" aria-label="Мої списки">
@@ -113,22 +122,22 @@
               <button type="button" data-collection="watched">Переглянуто</button>
               <button type="button" data-collection="favorites">Улюблене</button>
             </div>
+            <div class="watch-description">
+              <h2>Опис / Сюжет</h2>
+              <p id="watchDescription">Завантаження опису...</p>
+            </div>
           </div>
         </div>
 
-        <div class="watch-description">
-          <h2>Про аніме</h2>
-          <p id="watchDescription">Завантаження опису...</p>
+        <div class="franchise-block" id="franchiseBlock" hidden>
+          <strong>Сезони та частини</strong>
+          <div class="franchise-list" id="franchiseList"></div>
         </div>
 
         <section class="watch-player-section" aria-label="Відеоплеєр">
           <div class="watch-player-heading">
             <h2 id="currentEpisodeTitle">Оберіть серію</h2>
             <span id="playerSourceNote"></span>
-          </div>
-          <div class="franchise-block" id="franchiseBlock" hidden>
-            <strong>Сезони та частини:</strong>
-            <div class="franchise-list" id="franchiseList"></div>
           </div>
           <div class="video-wrap" id="videoWrap">
             <video id="playerVideo" controls playsinline preload="metadata"></video>
@@ -163,6 +172,26 @@
           </form>
           <div class="comment-list" id="commentList"></div>
         </section>
+
+        <section class="similar-anime-section" id="similarAnimeSection" hidden aria-labelledby="similarAnimeTitle">
+          <div class="section-title-row">
+            <h2 id="similarAnimeTitle">Схожі аніме</h2>
+            <span id="similarAnimeCount"></span>
+          </div>
+          <div class="similar-anime-grid" id="similarAnimeGrid"></div>
+        </section>
+      </section>
+
+      <section class="history-page" id="historyPage" hidden aria-labelledby="historyPageTitle">
+        <button class="back-to-catalog" id="backFromHistory" type="button">← Назад на головну</button>
+        <div class="history-page-heading">
+          <div>
+            <p class="eyebrow">Ваші перегляди</p>
+            <h1 id="historyPageTitle">Історія перегляду</h1>
+          </div>
+          <button class="clear-history-button" id="clearHistoryButton" type="button">Очистити історію</button>
+        </div>
+        <div class="full-history-list" id="fullHistoryList"></div>
       </section>
     </section>
 
