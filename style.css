@@ -521,10 +521,7 @@ button { color: inherit; }
   color: var(--text);
 }
 .catalog-status {
-  min-height: 20px;
-  margin: -8px 0 10px;
-  color: var(--muted);
-  font-size: 12px;
+  display: none !important;
 }
 
 /* Картки аніме написані вручну в адаптивній сітці. */

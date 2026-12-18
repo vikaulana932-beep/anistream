@@ -732,19 +732,13 @@
   }
 
   function setCatalogMessage(message) {
-    const el = $("#catalogStatus");
-    if (el) el.textContent = message;
+    // Hidden from public view
   }
 
   function updateCatalogStatus() {
     if (!$("#watchPage").hidden && state.currentAnime) {
       renderSimilarAnime(state.currentAnime);
     }
-    if (state.searchMode) return;
-    const total = `Завантажено ${state.catalog.length.toLocaleString("uk-UA")} унікатальних тайтлів`;
-    setCatalogMessage(state.catalogHasMore
-      ? `${total} · Завантаження наступної порції`
-      : `${total} · Вся база завантажена`);
     updateAdminCatalogStats();
   }
 
@@ -2036,6 +2030,21 @@
     $("#settingsModal").addEventListener("click", (event) => {
       if (event.target === $("#settingsModal")) closeSettingsModal();
     });
+    document.addEventListener("click", (event) => {
+      const historyToggle = event.target.closest("#historyToggle");
+      if (historyToggle) {
+        event.preventDefault();
+        openHistoryPage();
+        return;
+      }
+      const backHistory = event.target.closest("#backFromHistory");
+      if (backHistory) {
+        event.preventDefault();
+        closeHistoryPage();
+        return;
+      }
+    });
+
     $("#historyList").addEventListener("scroll", updateHistoryArrowsVisibility);
     $("#historyPrevious").addEventListener("click", () => {
       $("#historyList").scrollBy({ left: -$("#historyList").clientWidth * 0.8, behavior: "smooth" });
