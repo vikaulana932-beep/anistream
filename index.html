@@ -7,11 +7,11 @@
   <title>AniStream — аніме разом</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%23ff3b30'/%3E%3Ctext x='50' y='72' font-size='65' font-family='Arial' font-weight='bold' fill='white' text-anchor='middle'%3EA%3C/text%3E%3C/svg%3E">
   <link rel="preconnect" href="https://aniliberty.top">
-  <link rel="stylesheet" href="style.css?v=20261219-23">
+  <link rel="stylesheet" href="style.css?v=20261219-37">
   <!-- Hls.js потрібен для відтворення потоків m3u8 з AniLiberty. -->
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.20/dist/hls.min.js" defer></script>
-  <script src="database.js?v=20261219-23" defer></script>
-  <script src="script.js?v=20261219-23" defer></script>
+  <script src="database.js?v=20261219-37" defer></script>
+  <script src="script.js?v=20261219-37" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -22,6 +22,7 @@
     <nav class="main-nav" aria-label="Головна навігація">
       <a class="active" href="#home" data-page="home" data-i18n="home">Головна</a>
       <a href="#chat" data-page="chat" data-i18n="chat">Чат</a>
+      <a href="#community" data-page="community">Спільнота</a>
     </nav>
     <div class="header-actions">
       <button class="random-button" id="randomAnimeButton" type="button" title="Відкрити випадкове аніме" aria-label="Випадкове аніме">
@@ -195,6 +196,49 @@
         <div class="full-history-list" id="fullHistoryList"></div>
       </section>
 
+      <section class="community-page" id="communityPage" hidden aria-labelledby="communityTitle">
+        <div class="history-page-heading">
+          <div>
+            <p class="eyebrow">Спільнота</p>
+            <h1 id="communityTitle">Спільнота AniStream</h1>
+          </div>
+        </div>
+        <div class="admin-tabs" role="tablist">
+          <button class="active" type="button" data-community-tab="about">Про нас</button>
+          <button type="button" data-community-tab="news">Новини</button>
+        </div>
+        <div class="community-tab active" data-community-panel="about">
+          <div class="settings-card" style="padding: 24px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow);">
+            <h3 style="margin: 0 0 12px 0; font-size: 18px;">Про проєкт AniStream</h3>
+            <p style="margin: 0 0 14px 0; color: var(--muted); font-size: 13px; line-height: 1.7;">
+              <strong>AniStream</strong> — це сучасна платформа для зручного перегляду аніме онлайн разом із друзями та однодумцями. Наш сервіс створений для шанувальників японської анімації, які цінують якість, швидкість та комфорт.
+            </p>
+            <h4 style="margin: 18px 0 8px 0; font-size: 14px;">Основні можливості:</h4>
+            <ul style="margin: 0; padding-left: 20px; color: var(--muted); font-size: 13px; line-height: 1.6; display: grid; gap: 6px;">
+              <li>Великий каталог релізів та тайтлів з можливістю зручного пошуку та фільтрації.</li>
+              <li>Автоматичне збереження історії перегляду з можливістю продовжити з того ж моменту.</li>
+              <li>Особисті списки та колекції («Дивлюся», «У планах», «Переглянуто», «Улюблене»).</li>
+              <li>Загальний чат та спілкування з іншими глядачами в реальному часі.</li>
+            </ul>
+          </div>
+        </div>
+        <div class="community-tab" data-community-panel="news">
+          <div id="adminNewsFormWrap" hidden style="margin-bottom: 20px; padding: 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow);">
+            <h3 style="margin: 0 0 14px 0; font-size: 15px;">Опублікувати нову новину</h3>
+            <form id="newsForm" style="display: grid; gap: 12px;">
+              <label style="display: grid; gap: 6px; font-size: 11px; font-weight: 750; color: var(--muted);">Заголовок новини
+                <input id="newsTitleInput" type="text" maxlength="120" required style="width: 100%; height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-soft); color: var(--text);">
+              </label>
+              <label style="display: grid; gap: 6px; font-size: 11px; font-weight: 750; color: var(--muted);">Текст новини
+                <textarea id="newsTextInput" rows="3" maxlength="1000" required style="width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-soft); color: var(--text); font: inherit; resize: vertical;"></textarea>
+              </label>
+              <button class="primary-button" type="submit" style="width: max-content; padding: 0 20px;">Опублікувати</button>
+            </form>
+          </div>
+          <div class="news-list" id="communityNewsList" style="display: grid; gap: 16px;"></div>
+        </div>
+      </section>
+
       <section class="admin-page" id="adminPage" hidden aria-labelledby="adminTitle">
         <button class="back-to-catalog" id="backFromAdmin" type="button">← Назад</button>
         <div class="history-page-heading">
@@ -280,13 +324,12 @@
 
     <section class="chat-page" id="chatPage" hidden aria-labelledby="chatTitle">
       <div class="chat-page-heading">
-        <p class="eyebrow">Спільнота</p>
         <h1>Загальний чат анімешників</h1>
         <p>Обговорюй улюблені тайтли з іншими глядачами.</p>
       </div>
       <section class="chat-panel" aria-labelledby="chatTitle">
         <header class="chat-header">
-          <div><p class="eyebrow">Спільнота</p><h2 id="chatTitle">Загальний чат</h2></div>
+          <div><h2 id="chatTitle">Загальний чат</h2></div>
           <span class="online-dot" title="Чат доступний"></span>
         </header>
         <div class="chat-messages" id="chatMessages" aria-live="polite"></div>

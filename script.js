@@ -1586,6 +1586,7 @@
   // Navigation and history
   function setActiveNavigation(page) {
     $$("[data-page]").forEach((link) => {
+      link.style.display = "";
       const active = link.dataset.page === page;
       link.classList.toggle("active", active);
       if (active) link.setAttribute("aria-current", "page");
@@ -1611,11 +1612,16 @@
       openHistoryPage();
       return;
     }
+    if (page === "community") {
+      openCommunityPage();
+      return;
+    }
     if (page === "chat") {
       if (!$("#watchPage").hidden) closeWatchPage();
       $("#historyPage")?.setAttribute("hidden", "true");
       $("#adminPage")?.setAttribute("hidden", "true");
       $("#settingsPage")?.setAttribute("hidden", "true");
+      $("#communityPage")?.setAttribute("hidden", "true");
       $("#homeCatalogView")?.setAttribute("hidden", "true");
       $("#chatPage")?.removeAttribute("hidden");
       state.activePage = "chat";
@@ -1834,6 +1840,7 @@
     $("#chatPage")?.setAttribute("hidden", "true");
     $("#adminPage")?.setAttribute("hidden", "true");
     $("#settingsPage")?.setAttribute("hidden", "true");
+    $("#communityPage")?.setAttribute("hidden", "true");
     $("#historyPage")?.removeAttribute("hidden");
     state.activePage = "history";
     setActiveNavigation("history");
@@ -1847,8 +1854,137 @@
     state.activePage = "home";
     setActiveNavigation("home");
     window.scrollTo({ top: 0, behavior: "smooth" });
-    syncHistoryArrows();
-    setTimeout(syncHistoryArrows, 350);
+    syncHistoryArrows?.();
+    setTimeout(() => syncHistoryArrows?.(), 350);
+  }
+
+  function openCommunityPage() {
+    if (!$("#watchPage")?.hidden) closeWatchPage();
+    $("#homeCatalogView")?.setAttribute("hidden", "true");
+    $("#historyPage")?.setAttribute("hidden", "true");
+    $("#watchPage")?.setAttribute("hidden", "true");
+    $("#chatPage")?.setAttribute("hidden", "true");
+    $("#settingsPage")?.setAttribute("hidden", "true");
+    $("#adminPage")?.setAttribute("hidden", "true");
+    $("#communityPage")?.removeAttribute("hidden");
+    state.activePage = "community";
+    setActiveNavigation("community");
+    renderCommunityNews();
+
+    const currentUser = getCurrentUser();
+    const newsFormWrap = $("#adminNewsFormWrap");
+    if (newsFormWrap) {
+      if (currentUser?.role === "admin") {
+        newsFormWrap.removeAttribute("hidden");
+        newsFormWrap.style.display = "block";
+      } else {
+        newsFormWrap.setAttribute("hidden", "true");
+        newsFormWrap.style.display = "none";
+      }
+    }
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function closeCommunityPage() {
+    $("#communityPage")?.setAttribute("hidden", "true");
+    $("#homeCatalogView")?.removeAttribute("hidden");
+    state.activePage = "home";
+    setActiveNavigation("home");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function getCommunityNews() {
+    const stored = readStorage(DB.storage.news, null);
+    if (Array.isArray(stored) && stored.length > 0) return stored;
+    const defaults = [
+      {
+        id: "news_1",
+        title: "Ласкаво просимо до AniStream!",
+        text: "Ми раді вітати вас на нашій оновленій платформі AniStream! Насолоджуйтесь переглядом улюблених аніме та спілкуйтеся в чаті.",
+        date: "19.12.2026"
+      },
+      {
+        id: "news_2",
+        title: "Оновлення каталогу та плеєра",
+        text: "Додано підтримку нових потоків, покращено плеєр, історію переглядів та можливості для адміністраторів та спільноти.",
+        date: "19.12.2026"
+      }
+    ];
+    writeStorage(DB.storage.news, defaults);
+    return defaults;
+  }
+
+  function renderCommunityNews() {
+    const listSelectors = ["#communityNewsList", "#historyCommunityNewsList"];
+    listSelectors.forEach(selector => {
+      const newsList = $(selector);
+      if (!newsList) return;
+      const news = getCommunityNews();
+      const currentUser = getCurrentUser();
+      const isAdmin = currentUser?.role === "admin";
+
+      if (!news.length) {
+        newsList.innerHTML = '<p class="catalog-status" style="display:block !important;">Поки немає новин.</p>';
+        return;
+      }
+
+      newsList.innerHTML = news.map((item) => `
+        <div class="settings-card" style="padding: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow);">
+          <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 8px;">
+            <h3 style="margin: 0; font-size: 16px;">${escapeHtml(item.title)}</h3>
+            <span style="color: var(--muted); font-size: 11px; white-space: nowrap;">${escapeHtml(item.date)}</span>
+          </div>
+          <p style="margin: 0 0 ${isAdmin ? '14px' : '0'}; color: var(--muted); font-size: 13px; line-height: 1.6; white-space: pre-line;">${escapeHtml(item.text)}</p>
+          ${isAdmin ? `<button type="button" class="danger-button" data-delete-news="${escapeHtml(item.id)}" style="background: #dc2626; color: #fff; border: 0; padding: 6px 12px; border-radius: 6px; font-weight: 750; font-size: 11px; cursor: pointer;">Видалити новину</button>` : ''}
+        </div>
+      `).join("");
+    });
+  }
+
+  function postNews(event) {
+    event.preventDefault();
+    const currentUser = getCurrentUser();
+    if (!currentUser || currentUser.role !== "admin") return;
+
+    const titleInput = $("#newsTitleInput");
+    const textInput = $("#newsTextInput");
+    const title = titleInput?.value.trim() || "";
+    const text = textInput?.value.trim() || "";
+
+    if (!title || !text) return;
+
+    const news = getCommunityNews();
+    const now = new Date();
+    const dateStr = String(now.getDate()).padStart(2, '0') + '.' + String(now.getMonth() + 1).padStart(2, '0') + '.' + now.getFullYear();
+
+    const newEntry = {
+      id: "news_" + Date.now(),
+      title,
+      text,
+      date: dateStr
+    };
+
+    news.unshift(newEntry);
+    writeStorage(DB.storage.news, news);
+
+    if (titleInput) titleInput.value = "";
+    if (textInput) textInput.value = "";
+
+    renderCommunityNews();
+    showToast("Новину успішно опубліковано");
+  }
+
+  function deleteNews(newsId) {
+    const currentUser = getCurrentUser();
+    if (!currentUser || currentUser.role !== "admin") return;
+
+    if (!window.confirm("Видалити цю новину?")) return;
+
+    let news = getCommunityNews();
+    news = news.filter((item) => item.id !== newsId);
+    writeStorage(DB.storage.news, news);
+    renderCommunityNews();
+    showToast("Новину видалено");
   }
 
   function clearHistory() {
@@ -2262,6 +2398,39 @@
         const delBtn = event.target.closest("[data-delete-user]");
         if (delBtn) {
           handleDeleteUser(delBtn.dataset.deleteUser);
+        }
+      });
+    }
+    $$("[data-community-tab]").forEach((tab) => tab.addEventListener("click", () => {
+      $$("[data-community-tab]").forEach((item) => item.classList.toggle("active", item === tab));
+      $$("[data-community-panel]").forEach((panel) =>
+        panel.classList.toggle("active", panel.dataset.communityPanel === tab.dataset.communityTab)
+      );
+    }));
+    $$("[data-history-tab]").forEach((tab) => tab.addEventListener("click", () => {
+      $$("[data-history-tab]").forEach((item) => item.classList.toggle("active", item === tab));
+      const targetTab = tab.dataset.historyTab;
+      $$("[data-history-pane]").forEach((pane) => {
+        const isActive = pane.dataset.historyPane === targetTab;
+        pane.classList.toggle("active", isActive);
+        pane.style.display = isActive ? "block" : "none";
+      });
+      if (targetTab === "community") {
+        renderCommunityNews();
+      }
+    }));
+    const backCommunity = $("#backFromCommunity");
+    backCommunity?.addEventListener("click", closeCommunityPage);
+    const newsForm = $("#newsForm");
+    if (newsForm) {
+      newsForm.addEventListener("submit", postNews);
+    }
+    const communityNewsList = $("#communityNewsList");
+    if (communityNewsList) {
+      communityNewsList.addEventListener("click", (event) => {
+        const delNewsBtn = event.target.closest("[data-delete-news]");
+        if (delNewsBtn) {
+          deleteNews(delNewsBtn.dataset.deleteNews);
         }
       });
     }

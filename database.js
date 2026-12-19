@@ -19,6 +19,7 @@ window.AniDatabase = {
     history: "anistream_history",
     collections: "anistream_collections",
     animeComments: "anistream_anime_comments",
-    theme: "anistream_theme"
+    theme: "anistream_theme",
+    news: "anistream_news"
   }
 };

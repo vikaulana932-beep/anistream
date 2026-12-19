@@ -275,12 +275,17 @@ button { color: inherit; }
 }
 
 .continue-block {
-  margin-bottom: 22px;
-  padding: 16px 18px;
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  border-radius: 12px;
   background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 16px;
+  padding: 18px 20px;
+  margin-bottom: 24px;
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.04);
+}
+body:not(.dark-theme) .continue-block {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
 }
 .continue-heading {
   display: flex;
@@ -1489,6 +1494,53 @@ body.dark-theme .modal-close { background: #30333a; }
   .admin-list-row { grid-template-columns: 38px 1fr; }
   .admin-row-actions { grid-column: 1 / -1; justify-content: flex-end; }
 }
+.community-page { display: grid; gap: 22px; }
+.community-tab { display: none; }
+.community-tab.active { display: block; }
+
 @media (max-width: 380px) {
-  .history-day-grid { grid-template-columns: minmax(0, 1fr); }
+  .history-day-grid { grid-template-columns: minmax(0, 1fr); } 
+
+
+
+
+
+
+
+
+
+/* Суцільна закруглена панель навколо блоку «Історія перегляду» */
+section:has(#historyList),
+div:has(> .history-header):has(#historyList),
+.history-section,
+.history-block {
+  background: var(--surface, #191c22) !important;
+  border: 1px solid rgba(255, 255, 255, 0.07) !important;
+  border-radius: 16px !important;
+  padding: 18px 20px !important;
+  margin-bottom: 24px !important;
+}
+
+body:not(.dark-theme) section:has(#historyList),
+body:not(.dark-theme) .history-section,
+body:not(.dark-theme) .history-block {
+  background: #ffffff !important;
+  border: 1px solid rgba(0, 0, 0, 0.08) !important;
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 }
