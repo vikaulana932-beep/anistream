@@ -424,8 +424,8 @@ button { color: inherit; }
   place-items: center;
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 50%;
-  color: rgba(255, 255, 255, 0.85);
-  background: rgba(18, 20, 26, 0.75);
+  color: #ffffff;
+  background: #12141a;
   backdrop-filter: blur(6px);
   box-shadow: 0 4px 14px rgba(0,0,0,.3);
   font-size: 15px;
@@ -435,7 +435,7 @@ button { color: inherit; }
 .history-previous { left: -16px; }
 .history-next { right: -16px; }
 .history-arrow:hover {
-  background: rgba(18, 20, 26, 0.92);
+  background: #12141a;
   color: #ffffff;
   border-color: rgba(255, 255, 255, 0.25);
 }
@@ -817,15 +817,57 @@ button { color: inherit; }
   font-size: 11px;
   font-weight: 750;
 }
-.auth-modal input {
+/* Контейнер полів пароля та кнопка-іконка ока */
+.password-field-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
   width: 100%;
-  height: 43px;
-  padding: 0 12px;
+}
+.password-field-wrap input[type="password"],
+.password-field-wrap input[type="text"] {
+  width: 100%;
+  height: 40px;
+  padding-left: 12px;
+  padding-right: 42px;
   border: 1px solid var(--line);
   border-radius: 7px;
-  outline: 0;
   background: var(--surface-soft);
   color: var(--text);
+  outline: 0;
+}
+.auth-modal .password-field-wrap input[type="password"],
+.auth-modal .password-field-wrap input[type="text"] {
+  height: 43px;
+}
+.password-toggle-btn {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  opacity: 0.6;
+  cursor: pointer;
+  border-radius: 6px;
+  transition: opacity 0.16s ease, color 0.16s ease, background 0.16s ease;
+  padding: 0;
+}
+.password-toggle-btn:hover {
+  opacity: 1;
+  color: var(--text);
+  background: rgba(0, 0, 0, 0.04);
+}
+body.dark-theme .password-toggle-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+.password-toggle-btn svg {
+  display: block;
 }
 .form-error { min-height: 18px; margin: 0; color: var(--brand); font-size: 11px; }
 .primary-button, .secondary-button {
@@ -1176,9 +1218,21 @@ button { color: inherit; }
 .anime-comment p { margin: 0; overflow-wrap: anywhere; color: var(--muted); font-size: 12px; line-height: 1.5; }
 .empty-comments { margin: 0; color: var(--muted); font-size: 12px; }
 
-/* Адмін-панель та списки керування. */
-.admin-modal { width: min(760px, 100%); padding: 26px; }
-.admin-modal h2 { margin: 0 0 16px; }
+/* Адмін-панель та Налаштування як повноцінні сторінки-вкладки на весь екран */
+.admin-page, .settings-page { display: grid; gap: 22px; }
+.settings-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+}
+@media (max-width: 768px) {
+  .settings-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 560px) {
+  .admin-page, .settings-page { padding: 0; }
+}
 .catalog-admin-stats {
   margin-bottom: 16px;
   padding: 13px;

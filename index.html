@@ -7,11 +7,11 @@
   <title>AniStream — аніме разом</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%23ff3b30'/%3E%3Ctext x='50' y='72' font-size='65' font-family='Arial' font-weight='bold' fill='white' text-anchor='middle'%3EA%3C/text%3E%3C/svg%3E">
   <link rel="preconnect" href="https://aniliberty.top">
-  <link rel="stylesheet" href="style.css?v=20261219-2">
+  <link rel="stylesheet" href="style.css?v=20261219-23">
   <!-- Hls.js потрібен для відтворення потоків m3u8 з AniLiberty. -->
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.20/dist/hls.min.js" defer></script>
-  <script src="database.js?v=20261219-2" defer></script>
-  <script src="script.js?v=20261219-2" defer></script>
+  <script src="database.js?v=20261219-23" defer></script>
+  <script src="script.js?v=20261219-23" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -24,7 +24,6 @@
       <a href="#chat" data-page="chat" data-i18n="chat">Чат</a>
     </nav>
     <div class="header-actions">
-      <button class="icon-button" id="themeButton" type="button" title="Увімкнути темну тему" aria-label="Увімкнути темну тему">☀</button>
       <button class="random-button" id="randomAnimeButton" type="button" title="Відкрити випадкове аніме" aria-label="Випадкове аніме">
         <span aria-hidden="true">🎲</span><span class="random-label" data-i18n="random">Випадкове</span>
       </button>
@@ -195,6 +194,88 @@
         </div>
         <div class="full-history-list" id="fullHistoryList"></div>
       </section>
+
+      <section class="admin-page" id="adminPage" hidden aria-labelledby="adminTitle">
+        <button class="back-to-catalog" id="backFromAdmin" type="button">← Назад</button>
+        <div class="history-page-heading">
+          <div>
+            <p class="eyebrow">Адміністрування</p>
+            <h1 id="adminTitle">Панель керування</h1>
+          </div>
+        </div>
+        <section class="catalog-admin-stats" aria-label="Статистика каталогу">
+          <h3>Статистика бази аніме</h3>
+          <div class="admin-stat-cards">
+            <div><strong id="adminAnimeCount">0</strong><span>тайтлів у базі</span></div>
+            <div><strong id="adminPagesCount">0</strong><span>сторінок завантажено</span></div>
+            <div><strong id="adminRegisteredCount">0</strong><span>Зареєстровано користувачів</span><div id="adminRegisteredNicknames" style="margin-top: 4px; font-size: 10px; color: var(--muted); word-break: break-all;"></div></div>
+            <div><strong id="adminOnlineCount" style="display: inline-flex; align-items: center; gap: 6px;"><span class="online-dot" style="width: 7px; height: 7px; border-radius: 50%; background: #35a46f; box-shadow: 0 0 0 3px #e7f5ed; display: inline-block;"></span><span id="adminOnlineNumber">1</span></strong><span>Зараз онлайн</span></div>
+          </div>
+          <p id="adminCatalogStatus">Каталог ще завантажується.</p>
+          <button class="secondary-button" id="refreshCatalogButton" type="button">Оновити базу релізів</button>
+        </section>
+        <div class="admin-tabs" role="tablist">
+          <button class="active" type="button" data-admin-tab="chat">Повідомлення чату</button>
+          <button type="button" data-admin-tab="reports">Скарги <span id="adminReportCount"></span></button>
+          <button type="button" data-admin-tab="users">Користувачі <span id="adminUserCount"></span></button>
+        </div>
+        <div class="admin-tab active" data-admin-panel="chat">
+          <div class="admin-chat-toolbar">
+            <span>Керування повідомленнями загального чату</span>
+            <button class="secondary-button" id="adminClearChat" type="button">Очистити чат</button>
+          </div>
+          <div class="admin-chat-list" id="adminChatList"></div>
+        </div>
+        <div class="admin-tab" data-admin-panel="reports">
+          <div class="admin-chat-list" id="adminReportsList"></div>
+        </div>
+        <div class="admin-tab" data-admin-panel="users">
+          <div class="admin-chat-toolbar">
+            <span>Керування зареєстрованими акаунтами</span>
+          </div>
+          <div class="admin-chat-list" id="adminUsersList"></div>
+        </div>
+      </section>
+
+      <section class="settings-page" id="settingsPage" hidden aria-labelledby="settingsTitle">
+        <button class="back-to-catalog" id="backFromSettings" type="button">← Назад</button>
+        <div class="history-page-heading">
+          <div>
+            <p class="eyebrow">Конфігурація</p>
+            <h1 id="settingsTitle" data-i18n="settingsTitle">Налаштування</h1>
+          </div>
+        </div>
+        <div class="settings-grid" id="settingsGrid">
+          <div class="settings-column-left">
+            <div class="settings-group" style="margin: 0 0 20px 0; text-align: left;">
+              <label style="display: block; margin-bottom: 8px; font-weight: 750;" data-i18n="languageLabel">Мова інтерфейсу</label>
+              <select id="languageSelect" style="width: 100%; height: 42px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-soft); color: var(--text); padding: 0 12px;">
+                <option value="uk">Українська</option>
+                <option value="ru">Русский</option>
+                <option value="en">English</option>
+              </select>
+            </div>
+            <div class="settings-group" style="margin: 0 0 20px 0; text-align: left;">
+              <label style="display: block; margin-bottom: 8px; font-weight: 750;" data-i18n="themeLabel">Тема сайту</label>
+              <select id="settingsThemeSelect" style="width: 100%; height: 42px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-soft); color: var(--text); padding: 0 12px;">
+                <option value="light" data-i18n="themeLight">Світла</option>
+                <option value="dark" data-i18n="themeDark">Темна</option>
+              </select>
+            </div>
+            <div>
+              <button class="primary-button" type="button" id="saveSettingsButton" data-i18n="saveSettings">Зберегти налаштування</button>
+            </div>
+          </div>
+          <div class="settings-column-right" id="securityAccountSection" hidden>
+            <div class="settings-card" style="padding: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow);">
+              <h3 style="margin: 0 0 16px 0; font-size: 16px;">Акаунт</h3>
+              <div id="deleteAccountWrap">
+                <button class="danger-button" type="button" id="deleteAccountBtn" style="width: 100%; height: 40px; border: 0; border-radius: 7px; background: #dc2626; color: #fff; font-weight: 800; font-size: 12px; cursor: pointer;">Видалити акаунт назавжди</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
     </section>
 
     <section class="chat-page" id="chatPage" hidden aria-labelledby="chatTitle">
@@ -233,7 +314,12 @@
           <input id="authNickname" name="nickname" type="text" minlength="2" maxlength="24" required autocomplete="username">
         </label>
         <label><span data-i18n="passwordLabel">Пароль</span>
-          <input id="authPassword" name="password" type="password" minlength="4" maxlength="64" required autocomplete="current-password">
+          <div class="password-field-wrap">
+            <input id="authPassword" name="password" type="password" minlength="4" maxlength="64" required autocomplete="current-password">
+            <button class="password-toggle-btn" type="button" aria-label="Показати пароль">
+              <svg class="eye-icon" viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+            </button>
+          </div>
         </label>
         <p class="form-error" id="authError" role="alert"></p>
         <button class="primary-button" id="authSubmit" type="submit" data-i18n="loginSubmit">Увійти</button>
@@ -241,58 +327,6 @@
     </section>
   </div>
 
-  <div class="modal-backdrop" id="settingsModal" hidden>
-    <section class="modal settings-modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
-      <button class="modal-close" type="button" data-close-settings aria-label="Закрити">×</button>
-      <h2 id="settingsTitle" data-i18n="settingsTitle">Налаштування</h2>
-      <div class="settings-group" style="margin: 20px 0; text-align: left;">
-        <label style="display: block; margin-bottom: 8px; font-weight: 750;" data-i18n="languageLabel">Мова інтерфейсу</label>
-        <select id="languageSelect" style="width: 100%; height: 42px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-soft); color: var(--text); padding: 0 12px;">
-          <option value="uk">Українська</option>
-          <option value="ru">Русский</option>
-          <option value="en">English</option>
-        </select>
-      </div>
-      <div class="settings-group" style="margin: 20px 0; text-align: left;">
-        <label style="display: block; margin-bottom: 8px; font-weight: 750;" data-i18n="themeLabel">Тема сайту</label>
-        <select id="settingsThemeSelect" style="width: 100%; height: 42px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-soft); color: var(--text); padding: 0 12px;">
-          <option value="light" data-i18n="themeLight">Світла</option>
-          <option value="dark" data-i18n="themeDark">Темна</option>
-        </select>
-      </div>
-      <button class="primary-button" type="button" id="saveSettingsButton" data-i18n="saveSettings">Зберегти налаштування</button>
-    </section>
-  </div>
-
-  <div class="modal-backdrop" id="adminModal" hidden>
-    <section class="modal admin-modal" role="dialog" aria-modal="true" aria-labelledby="adminTitle">
-      <button class="modal-close" type="button" data-close-admin aria-label="Закрити">×</button>
-      <h2 id="adminTitle">Панель розробника</h2>
-      <section class="catalog-admin-stats" aria-label="Статистика каталогу">
-        <h3>Статистика бази аніме</h3>
-        <div class="admin-stat-cards">
-          <div><strong id="adminAnimeCount">0</strong><span>тайтлів у базі</span></div>
-          <div><strong id="adminPagesCount">0</strong><span>сторінок завантажено</span></div>
-        </div>
-        <p id="adminCatalogStatus">Каталог ще завантажується.</p>
-        <button class="secondary-button" id="refreshCatalogButton" type="button">Оновити базу релізів</button>
-      </section>
-      <div class="admin-tabs" role="tablist">
-        <button class="active" type="button" data-admin-tab="chat">Повідомлення чату</button>
-        <button type="button" data-admin-tab="reports">Скарги <span id="adminReportCount"></span></button>
-      </div>
-      <div class="admin-tab active" data-admin-panel="chat">
-        <div class="admin-chat-toolbar">
-          <span>Керування повідомленнями загального чату</span>
-          <button class="secondary-button" id="adminClearChat" type="button">Очистити чат</button>
-        </div>
-        <div class="admin-chat-list" id="adminChatList"></div>
-      </div>
-      <div class="admin-tab" data-admin-panel="reports">
-        <div class="admin-chat-list" id="adminReportsList"></div>
-      </div>
-    </section>
-  </div>
   <div class="toast-region" id="toastRegion" aria-live="polite"></div>
 </body>
 </html>

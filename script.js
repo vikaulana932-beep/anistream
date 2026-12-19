@@ -150,6 +150,15 @@
     }
   };
 
+  function updateThemeButton() {
+    const btn = $("#themeButton");
+    if (!btn) return;
+    const isDark = document.body.classList.contains("dark-theme");
+    btn.textContent = isDark ? "🌙" : "☀";
+    btn.title = isDark ? "Увімкнути світлу тему" : "Увімкнути темну тему";
+    btn.setAttribute("aria-label", btn.title);
+  }
+
   function getLang() {
     return readStorage("anistream_lang_v2", "uk");
   }
@@ -456,6 +465,8 @@
     if (watchPage) watchPage.hidden = true;
     const historyPage = $("#historyPage");
     if (historyPage) historyPage.hidden = true;
+    const adminPage = $("#adminPage");
+    if (adminPage) adminPage.hidden = true;
     const chatPage = $("#chatPage");
     if (chatPage) chatPage.hidden = true;
 
@@ -967,10 +978,12 @@
     $("#videoPlaceholder").innerHTML =
       '<span>▶</span><p>Оберіть серію нижче, щоб почати перегляд</p>';
     $("#videoPlaceholder").style.pointerEvents = "none";
-    $("#homeCatalogView").hidden = true;
-    $("#historyPage").hidden = true;
-    $("#chatPage").hidden = true;
-    $("#watchPage").hidden = false;
+    $("#homeCatalogView")?.setAttribute("hidden", "true");
+    $("#historyPage")?.setAttribute("hidden", "true");
+    $("#chatPage")?.setAttribute("hidden", "true");
+    $("#adminPage")?.setAttribute("hidden", "true");
+    $("#settingsPage")?.setAttribute("hidden", "true");
+    $("#watchPage")?.removeAttribute("hidden");
     $("#episodeGrid").innerHTML = '<p class="episode-empty">Завантажуємо список серій...</p>';
     $("#currentEpisodeTitle").textContent = "Оберіть серію";
     $("#watchDescription").textContent = "Завантажуємо повний опис...";
@@ -986,14 +999,26 @@
     stopPlayerPlayback();
     $("#franchiseBlock").hidden = true;
     $("#franchiseList").innerHTML = "";
-    $("#watchPage").hidden = true;
+    $("#watchPage")?.setAttribute("hidden", "true");
     const returnToHistory = state.watchReturnPage === "history";
-    $("#historyPage").hidden = !returnToHistory;
-    $("#chatPage").hidden = state.watchReturnPage !== "chat";
-    $("#homeCatalogView").hidden = returnToHistory || state.watchReturnPage === "chat";
+    const returnToAdmin = state.watchReturnPage === "admin";
+    const returnToSettings = state.watchReturnPage === "settings";
+    if (returnToHistory) {
+      $("#historyPage")?.removeAttribute("hidden");
+    } else if (returnToAdmin) {
+      $("#adminPage")?.removeAttribute("hidden");
+    } else if (returnToSettings) {
+      $("#settingsPage")?.removeAttribute("hidden");
+    } else if (state.watchReturnPage === "chat") {
+      $("#chatPage")?.removeAttribute("hidden");
+    } else {
+      $("#homeCatalogView")?.removeAttribute("hidden");
+    }
     state.activePage = state.watchReturnPage;
     setActiveNavigation(state.activePage);
     window.scrollTo({ top: 0, behavior: "smooth" });
+    syncHistoryArrows();
+    setTimeout(syncHistoryArrows, 350);
   }
 
   function renderWatchDetails(release) {
@@ -1248,6 +1273,10 @@
     return readStorage(DB.storage.users, []);
   }
 
+  function getAdminPassword() {
+    return localStorage.getItem("anistream_admin_password") || ADMIN_PASSWORD;
+  }
+
   function getCurrentUser() {
     return readStorage(DB.storage.currentUser, null);
   }
@@ -1336,8 +1365,9 @@
       return;
     }
 
-    if (lowerNickname === ADMIN_LOGIN && password === ADMIN_PASSWORD) {
-      const admin = { nickname: "admin", password: ADMIN_PASSWORD, avatar: "A", role: "admin" };
+    if (lowerNickname === ADMIN_LOGIN && password === getAdminPassword()) {
+      const adminPassword = getAdminPassword();
+      const admin = { nickname: "admin", password: adminPassword, avatar: "A", role: "admin" };
       writeStorage(DB.storage.currentUser, admin);
       closeAuthModal();
       updateHeader();
@@ -1365,6 +1395,37 @@
     updateHeader();
     renderChat();
     showToast("Ви вийшли з акаунта");
+  }
+
+
+
+  function handleDeleteAccount() {
+    const currentUser = getCurrentUser();
+    if (!currentUser || currentUser.role === "admin") return;
+
+    if (!window.confirm("Ви впевнені, що хочете назавжди видалити свій акаунт, історію та списки?")) {
+      return;
+    }
+
+    const users = getUsers().filter((u) => u?.nickname !== currentUser.nickname);
+    writeStorage(DB.storage.users, users);
+
+    const history = readStorage(DB.storage.history, {});
+    delete history[currentUser.nickname];
+    writeStorage(DB.storage.history, history);
+
+    const collections = readStorage(DB.storage.collections, {});
+    delete collections[currentUser.nickname];
+    writeStorage(DB.storage.collections, collections);
+
+    localStorage.removeItem(DB.storage.currentUser);
+    updateHeader();
+    renderChat();
+    renderHistory();
+
+    closeSettingsModal();
+    navigateToPage("home");
+    showToast("Акаунт видалено назавжди");
   }
 
   // Chat
@@ -1552,23 +1613,29 @@
     }
     if (page === "chat") {
       if (!$("#watchPage").hidden) closeWatchPage();
-      $("#historyPage").hidden = true;
-      $("#homeCatalogView").hidden = true;
-      $("#chatPage").hidden = false;
+      $("#historyPage")?.setAttribute("hidden", "true");
+      $("#adminPage")?.setAttribute("hidden", "true");
+      $("#settingsPage")?.setAttribute("hidden", "true");
+      $("#homeCatalogView")?.setAttribute("hidden", "true");
+      $("#chatPage")?.removeAttribute("hidden");
       state.activePage = "chat";
       setActiveNavigation(page);
       window.scrollTo({ top: 0, behavior: "smooth" });
       return;
     }
     if (!$("#watchPage").hidden) closeWatchPage();
-    $("#historyPage").hidden = true;
-    $("#chatPage").hidden = true;
-    $("#homeCatalogView").hidden = false;
+    $("#historyPage")?.setAttribute("hidden", "true");
+    $("#chatPage")?.setAttribute("hidden", "true");
+    $("#adminPage")?.setAttribute("hidden", "true");
+    $("#settingsPage")?.setAttribute("hidden", "true");
+    $("#homeCatalogView")?.removeAttribute("hidden");
     resetCatalogFilters();
     state.ongoingOnly = page === "ongoing";
     state.activePage = page;
     setActiveNavigation(page);
     applyClientFilters();
+    syncHistoryArrows();
+    setTimeout(syncHistoryArrows, 350);
   }
 
   function getUserHistory() {
@@ -1670,27 +1737,50 @@
       </button>`;
   }
 
-  function updateHistoryArrowsVisibility() {
+  function syncHistoryArrows() {
     const strip = $("#historyList");
     const prevButton = $("#historyPrevious");
     const nextButton = $("#historyNext");
     const user = getCurrentUser();
     if (!user || !strip || !prevButton || !nextButton) {
-      if (prevButton) prevButton.hidden = true;
-      if (nextButton) nextButton.hidden = true;
+      if (prevButton) {
+        prevButton.hidden = true;
+        prevButton.style.display = "none";
+      }
+      if (nextButton) {
+        nextButton.hidden = true;
+        nextButton.style.display = "none";
+      }
       return;
     }
     const hasItems = strip.querySelectorAll(".history-card").length > 0;
-    if (!hasItems || strip.scrollWidth <= strip.clientWidth + 2) {
+    const maxScroll = Math.max(0, strip.scrollWidth - strip.clientWidth);
+
+    if (!hasItems || maxScroll <= 5) {
       prevButton.hidden = true;
+      prevButton.style.display = "none";
       nextButton.hidden = true;
+      nextButton.style.display = "none";
       return;
     }
-    const scrollLeft = strip.scrollLeft;
-    const maxScrollLeft = strip.scrollWidth - strip.clientWidth;
 
-    prevButton.hidden = scrollLeft <= 4;
-    nextButton.hidden = scrollLeft >= maxScrollLeft - 4;
+    const scrollLeft = strip.scrollLeft;
+
+    if (scrollLeft > 5) {
+      prevButton.hidden = false;
+      prevButton.style.display = "";
+    } else {
+      prevButton.hidden = true;
+      prevButton.style.display = "none";
+    }
+
+    if (scrollLeft < maxScroll - 5) {
+      nextButton.hidden = false;
+      nextButton.style.display = "";
+    } else {
+      nextButton.hidden = true;
+      nextButton.style.display = "none";
+    }
   }
 
   function renderHistory() {
@@ -1703,7 +1793,7 @@
       strip.innerHTML = message;
       fullList.innerHTML = message;
       clearButton.hidden = true;
-      updateHistoryArrowsVisibility();
+      syncHistoryArrows();
       return;
     }
 
@@ -1715,7 +1805,8 @@
       ? items.slice(0, 20).map(renderHistoryCard).join("")
       : '<p class="history-empty">Тут з’являться переглянуті серії.</p>';
 
-    updateHistoryArrowsVisibility();
+    syncHistoryArrows();
+    setTimeout(syncHistoryArrows, 350);
 
     if (!items.length) {
       fullList.innerHTML = '<p class="history-empty">Історія перегляду поки порожня.</p>';
@@ -1738,10 +1829,12 @@
   }
 
   function openHistoryPage() {
-    $("#homeCatalogView").hidden = true;
-    $("#watchPage").hidden = true;
-    $("#chatPage").hidden = true;
-    $("#historyPage").hidden = false;
+    $("#homeCatalogView")?.setAttribute("hidden", "true");
+    $("#watchPage")?.setAttribute("hidden", "true");
+    $("#chatPage")?.setAttribute("hidden", "true");
+    $("#adminPage")?.setAttribute("hidden", "true");
+    $("#settingsPage")?.setAttribute("hidden", "true");
+    $("#historyPage")?.removeAttribute("hidden");
     state.activePage = "history";
     setActiveNavigation("history");
     renderHistory();
@@ -1749,11 +1842,13 @@
   }
 
   function closeHistoryPage() {
-    $("#historyPage").hidden = true;
-    $("#homeCatalogView").hidden = false;
+    $("#historyPage")?.setAttribute("hidden", "true");
+    $("#homeCatalogView")?.removeAttribute("hidden");
     state.activePage = "home";
     setActiveNavigation("home");
     window.scrollTo({ top: 0, behavior: "smooth" });
+    syncHistoryArrows();
+    setTimeout(syncHistoryArrows, 350);
   }
 
   function clearHistory() {
@@ -1782,16 +1877,92 @@
     openPlayer(item.id, fallbackRelease, item);
   }
 
+  // Presence & Online / Registered Stats Tracker
+  const tabId = "tab-" + Math.random().toString(36).slice(2);
+  
+  function updatePresence() {
+    try {
+      const presence = readStorage("anistream_presence", {});
+      const now = Date.now();
+      const activePresence = {};
+      Object.entries(presence).forEach(([id, timestamp]) => {
+        if (now - Number(timestamp) < 30000) {
+          activePresence[id] = timestamp;
+        }
+      });
+      activePresence[tabId] = now;
+      writeStorage("anistream_presence", activePresence);
+    } catch (_) {}
+  }
+
+  window.addEventListener("beforeunload", () => {
+    try {
+      const presence = readStorage("anistream_presence", {});
+      delete presence[tabId];
+      writeStorage("anistream_presence", presence);
+    } catch (_) {}
+  });
+
+  updatePresence();
+  setInterval(updatePresence, 10000);
+
+  function updateAdminStatsCounters() {
+    try {
+      const users = getUsers() || [];
+      const regCountEl = $("#adminRegisteredCount");
+      const nickEl = $("#adminRegisteredNicknames");
+      if (regCountEl) regCountEl.textContent = users.length;
+      if (nickEl) {
+        nickEl.textContent = users.length > 0 
+          ? users.map(u => u?.nickname).filter(Boolean).join(", ") 
+          : "Немає зареєстрованих акаунтів";
+      }
+
+      const presence = readStorage("anistream_presence", {});
+      const now = Date.now();
+      let onlineCount = 1;
+      const activeEntries = Object.values(presence).filter(ts => now - Number(ts) < 25000);
+      if (activeEntries.length > 0) {
+        onlineCount = Math.max(1, activeEntries.length);
+      }
+      const onlineNumEl = $("#adminOnlineNumber");
+      if (onlineNumEl) onlineNumEl.textContent = onlineCount;
+    } catch (err) {
+      console.error("updateAdminStatsCounters error:", err);
+    }
+  }
+
+  setInterval(() => {
+    const adminPage = $("#adminPage");
+    if (adminPage && !adminPage.hidden) {
+      updateAdminStatsCounters();
+    }
+  }, 5000);
+
   // Admin panel
   function openAdminModal() {
     renderAdminChat();
     renderAdminReports();
+    renderAdminUsers();
     updateAdminCatalogStats();
-    $("#adminModal").hidden = false;
+    updateAdminStatsCounters();
+    $("#homeCatalogView")?.setAttribute("hidden", "true");
+    $("#watchPage")?.setAttribute("hidden", "true");
+    $("#historyPage")?.setAttribute("hidden", "true");
+    $("#chatPage")?.setAttribute("hidden", "true");
+    $("#settingsPage")?.setAttribute("hidden", "true");
+    $("#adminPage")?.removeAttribute("hidden");
+    state.activePage = "admin";
+    setActiveNavigation("admin");
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   function closeAdminModal() {
-    $("#adminModal").hidden = true;
+    $("#adminPage")?.setAttribute("hidden", "true");
+    $("#homeCatalogView")?.removeAttribute("hidden");
+    state.activePage = "home";
+    setActiveNavigation("home");
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   function renderAdminChat() {
@@ -1820,6 +1991,69 @@
         </div>
       </div>`).join("") || '<p class="catalog-status">Нових скарг немає.</p>';
     updateAdminReportCount();
+  }
+
+  function renderAdminUsers() {
+    const users = getUsers() || [];
+    const countEl = $("#adminUserCount");
+    if (countEl) countEl.textContent = users.length ? `(${users.length})` : "";
+    const listEl = $("#adminUsersList");
+    if (!listEl) return;
+
+    if (!users.length) {
+      listEl.innerHTML = '<p class="catalog-status" style="display:block !important;">Немає зареєстрованих користувачів.</p>';
+      return;
+    }
+
+    listEl.innerHTML = users.map((u) => {
+      const nick = u?.nickname || "Користувач";
+      const isAdmin = u?.role === "admin";
+      const initial = nick.charAt(0).toUpperCase();
+      return `
+        <div class="admin-list-row" style="grid-template-columns: 44px 1fr auto;">
+          <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
+            <div class="chat-avatar" style="width: 34px; height: 34px; font-size: 13px; background: ${isAdmin ? 'var(--brand)' : '#59616c'}; flex: 0 0 34px;">${escapeHtml(initial)}</div>
+            <div style="min-width: 0;">
+              <strong style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(nick)}</strong>
+              <small>${isAdmin ? 'Адміністратор' : 'Користувач'}</small>
+            </div>
+          </div>
+          <div class="admin-row-actions">
+            ${isAdmin ? '' : `<button type="button" class="danger-button" data-delete-user="${escapeHtml(nick)}" style="background: #dc2626; color: #fff; border: 0; padding: 6px 12px; border-radius: 6px; font-weight: 750; font-size: 11px; cursor: pointer;">Видалити</button>`}
+          </div>
+        </div>
+      `;
+    }).join("");
+  }
+
+  function handleDeleteUser(nickname) {
+    if (!nickname) return;
+    if (!window.confirm("Видалити користувача «" + nickname + "» назавжди?")) {
+      return;
+    }
+
+    const users = getUsers().filter((u) => u?.nickname !== nickname);
+    writeStorage(DB.storage.users, users);
+
+    const history = readStorage(DB.storage.history, {});
+    delete history[nickname];
+    writeStorage(DB.storage.history, history);
+
+    const collections = readStorage(DB.storage.collections, {});
+    delete collections[nickname];
+    writeStorage(DB.storage.collections, collections);
+
+    const currentUser = getCurrentUser();
+    if (currentUser && currentUser.nickname === nickname) {
+      localStorage.removeItem(DB.storage.currentUser);
+      updateHeader();
+      renderChat();
+      renderHistory();
+    }
+
+    updateAdminStatsCounters();
+    renderAdminUsers();
+    showToast("Користувача видалено");
   }
 
   function updateAdminReportCount() {
@@ -1988,7 +2222,10 @@
       if (button) openPlayer(button.dataset.similarAnimeId);
     });
     $("#commentForm").addEventListener("submit", postAnimeComment);
-    $$("[data-close-admin]").forEach((button) => button.addEventListener("click", closeAdminModal));
+    const backAdmin = $("#backFromAdmin");
+    if (backAdmin) {
+      backAdmin.addEventListener("click", closeAdminModal);
+    }
     $$("[data-admin-tab]").forEach((tab) => tab.addEventListener("click", () => {
       $$("[data-admin-tab]").forEach((item) => item.classList.toggle("active", item === tab));
       $$("[data-admin-panel]").forEach((panel) =>
@@ -2019,18 +2256,58 @@
         showToast("Скаргу закрито");
       }
     });
-    $("#themeButton").addEventListener("click", () => {
-      document.body.classList.toggle("dark-theme");
-      writeStorage(DB.storage.theme, document.body.classList.contains("dark-theme") ? "dark" : "light");
-      updateThemeButton();
-    });
+    const adminUsersList = $("#adminUsersList");
+    if (adminUsersList) {
+      adminUsersList.addEventListener("click", (event) => {
+        const delBtn = event.target.closest("[data-delete-user]");
+        if (delBtn) {
+          handleDeleteUser(delBtn.dataset.deleteUser);
+        }
+      });
+    }
+    const themeBtn = $("#themeButton");
+    if (themeBtn) {
+      themeBtn.addEventListener("click", () => {
+        document.body.classList.toggle("dark-theme");
+        writeStorage(DB.storage.theme, document.body.classList.contains("dark-theme") ? "dark" : "light");
+        updateThemeButton();
+      });
+    }
     $("#openSettingsButton").addEventListener("click", openSettingsModal);
-    $("[data-close-settings]").addEventListener("click", closeSettingsModal);
-    $("#saveSettingsButton").addEventListener("click", saveSettings);
-    $("#settingsModal").addEventListener("click", (event) => {
-      if (event.target === $("#settingsModal")) closeSettingsModal();
-    });
+    const backSettings = $("#backFromSettings");
+    if (backSettings) {
+      backSettings.addEventListener("click", closeSettingsModal);
+    }
+    const saveSettingsBtn = $("#saveSettingsButton");
+    if (saveSettingsBtn) {
+      saveSettingsBtn.addEventListener("click", saveSettings);
+    }
+
+    const deleteAccountBtn = $("#deleteAccountBtn");
+    if (deleteAccountBtn) {
+      deleteAccountBtn.addEventListener("click", handleDeleteAccount);
+    }
+    const settingsModal = $("#settingsModal");
+    if (settingsModal) {
+      settingsModal.addEventListener("click", (event) => {
+        if (event.target === settingsModal) closeSettingsModal();
+      });
+    }
     document.addEventListener("click", (event) => {
+      const passwordToggle = event.target.closest(".password-toggle-btn");
+      if (passwordToggle) {
+        const wrap = passwordToggle.closest(".password-field-wrap");
+        const input = wrap ? wrap.querySelector("input") : null;
+        if (input) {
+          const isPassword = input.type === "password";
+          input.type = isPassword ? "text" : "password";
+          passwordToggle.setAttribute("aria-label", isPassword ? "Приховати пароль" : "Показати пароль");
+          passwordToggle.innerHTML = isPassword
+            ? '<svg class="eye-icon" viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>'
+            : '<svg class="eye-icon" viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>';
+        }
+        return;
+      }
       const historyToggle = event.target.closest("#historyToggle");
       if (historyToggle) {
         event.preventDefault();
@@ -2045,7 +2322,20 @@
       }
     });
 
-    $("#historyList").addEventListener("scroll", updateHistoryArrowsVisibility);
+    const historyList = $("#historyList");
+    if (historyList) {
+      historyList.addEventListener("scroll", syncHistoryArrows);
+      historyList.addEventListener("scrollend", syncHistoryArrows);
+    }
+    window.addEventListener("resize", syncHistoryArrows);
+    window.addEventListener("focus", syncHistoryArrows);
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") {
+        syncHistoryArrows();
+        setTimeout(syncHistoryArrows, 350);
+      }
+    });
+
     $("#historyPrevious").addEventListener("click", () => {
       $("#historyList").scrollBy({ left: -$("#historyList").clientWidth * 0.8, behavior: "smooth" });
     });
@@ -2063,14 +2353,44 @@
   }
 
   function openSettingsModal() {
-    $("#profileMenu").hidden = true;
-    $("#languageSelect").value = getLang();
-    $("#settingsThemeSelect").value = document.body.classList.contains("dark-theme") ? "dark" : "light";
-    $("#settingsModal").hidden = false;
+    $("#profileMenu")?.setAttribute("hidden", "true");
+    const langSelect = $("#languageSelect");
+    if (langSelect) langSelect.value = getLang();
+    const themeSelect = $("#settingsThemeSelect");
+    if (themeSelect) {
+      themeSelect.value = document.body.classList.contains("dark-theme") ? "dark" : "light";
+    }
+
+    const securitySection = $("#securityAccountSection");
+    const deleteBtn = $("#deleteAccountBtn");
+    const currentUser = getCurrentUser();
+    if (securitySection) {
+      if (currentUser !== null && currentUser?.role !== "admin") {
+        securitySection.removeAttribute("hidden");
+        if (deleteBtn) deleteBtn.hidden = false;
+      } else {
+        securitySection.setAttribute("hidden", "true");
+        if (deleteBtn) deleteBtn.hidden = true;
+      }
+    }
+
+    $("#homeCatalogView")?.setAttribute("hidden", "true");
+    $("#watchPage")?.setAttribute("hidden", "true");
+    $("#historyPage")?.setAttribute("hidden", "true");
+    $("#chatPage")?.setAttribute("hidden", "true");
+    $("#adminPage")?.setAttribute("hidden", "true");
+    $("#settingsPage")?.removeAttribute("hidden");
+    state.activePage = "settings";
+    setActiveNavigation("settings");
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   function closeSettingsModal() {
-    $("#settingsModal").hidden = true;
+    $("#settingsPage")?.setAttribute("hidden", "true");
+    $("#homeCatalogView")?.removeAttribute("hidden");
+    state.activePage = "home";
+    setActiveNavigation("home");
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   function saveSettings() {
