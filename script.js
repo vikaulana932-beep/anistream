@@ -1006,7 +1006,8 @@
     if (returnToHistory) {
       $("#historyPage")?.removeAttribute("hidden");
     } else if (returnToAdmin) {
-      $("#adminPage")?.removeAttribute("hidden");
+      $("#communityPage")?.setAttribute("hidden", "true");
+    $("#adminPage")?.removeAttribute("hidden");
     } else if (returnToSettings) {
       $("#settingsPage")?.removeAttribute("hidden");
     } else if (state.watchReturnPage === "chat") {
@@ -2086,9 +2087,9 @@
     $("#watchPage")?.setAttribute("hidden", "true");
     $("#historyPage")?.setAttribute("hidden", "true");
     $("#chatPage")?.setAttribute("hidden", "true");
+    $("#communityPage")?.setAttribute("hidden", "true");
     $("#settingsPage")?.setAttribute("hidden", "true");
     $("#adminPage")?.removeAttribute("hidden");
-    state.activePage = "admin";
     setActiveNavigation("admin");
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -2548,6 +2549,7 @@
     $("#historyPage")?.setAttribute("hidden", "true");
     $("#chatPage")?.setAttribute("hidden", "true");
     $("#adminPage")?.setAttribute("hidden", "true");
+    $("#communityPage")?.setAttribute("hidden", "true");
     $("#settingsPage")?.removeAttribute("hidden");
     state.activePage = "settings";
     setActiveNavigation("settings");
