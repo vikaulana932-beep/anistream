@@ -4,8 +4,6 @@ window.AniDatabase = {
     search: "/api/v1/app/search/releases",
     franchise: "/api/v1/anime/franchises/release/",
     detail: "/api/v1/anime/releases/",
-    jikanSearch: "https://jikan.moe",
-    jikanCatalog: "https://jikan.moe",
     mirrors: [
       "https://aniliberty.top",
       "https://anilibria.top"
@@ -22,7 +20,7 @@ window.AniDatabase = {
     theme: "anistream_theme",
     news: "anistream_news"
   },
-   firebaseConfig: {
+  firebaseConfig: {
     apiKey: "AIzaSyBqeKeex65wBdxVly0p5HyDIYvomXxeJ0c",
     authDomain: "anistream-7b3d0." + "firebaseapp.com",
     projectId: "anistream-7b3d0",
@@ -30,10 +28,8 @@ window.AniDatabase = {
     messagingSenderId: "259609730260",
     appId: "1:259609730260:web:b259c86fc5e44c97aaaf41"
   },
-
   cloudSync: {
     enabled: true,
     provider: "firestore"
   }
 };
-
