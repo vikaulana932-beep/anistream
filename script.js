@@ -2652,6 +2652,8 @@
     loadInitialSixty().finally(() => {
       loadFullCatalogInBackground();
       loadJikanCatalogInBackground();
+    });
+
         // Живе оновлення та синхронне видалення історії на всіх пристроях
     (function startLiveHistory() {
       initCloudSync();
