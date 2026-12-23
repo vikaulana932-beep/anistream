@@ -42,6 +42,11 @@
     historyPauseEventsToIgnore: 0,
     lastHistorySaveAt: 0,
     historySeekHandler: null,
+    cvhEpisode: null,
+    cvhDuration: 0,
+    cvhTimeout: null,
+    cvhReady: false,
+    activePlayer: "cvh",
     catalogObserver: null
   };
 
@@ -374,6 +379,178 @@
       trailer: anime.trailer,
       noAniLibertyPlayer: true
     };
+  }
+
+  function cvhTitleIdFromAnime(anime) {
+    const candidates = [
+      anime?.mal_id,
+      anime?.malId,
+      anime?.mal?.id,
+      anime?.shikimoriId,
+      anime?.shikimori_id,
+      anime?.shikimori?.id
+    ];
+    const id = candidates.find((candidate) =>
+      /^\d+$/.test(String(candidate || "")) && Number(candidate) > 0
+    );
+    return id ? String(id) : "";
+  }
+
+  function setCvhTitleId(titleId, aggregator) {
+    const player = $("#myPlayer");
+    player.setAttribute("data-title-id", titleId);
+    player.setAttribute("data-aggregator", aggregator);
+  }
+
+  async function configureCvhPlayer(anime, requestId) {
+    clearTimeout(state.cvhTimeout);
+    state.cvhEpisode = null;
+    state.cvhDuration = 0;
+    state.lastHistorySaveAt = 0;
+    setActivePlayer("cvh");
+    setCvhTitleId("4910542", "cvh");
+    $("#cvhPlayerStatus").textContent = "Підключення до CDNVideoHub...";
+    if (!state.cvhReady) {
+      state.cvhTimeout = setTimeout(() => {
+        if (requestId !== state.watchRequestId || $("#watchPage").hidden) return;
+        showAniLibertyFallback("CDNVideoHub не відповів за 12 секунд.");
+      }, 12000);
+    }
+
+    let titleId = cvhTitleIdFromAnime(anime);
+    if (!titleId) {
+      try {
+        const response = await fetch(
+          `https://api.jikan.moe/v4/anime?q=${encodeURIComponent(titleOf(anime))}&limit=1`
+        );
+        if (!response.ok) throw new Error(`Jikan returned ${response.status}`);
+        const payload = await response.json();
+        titleId = cvhTitleIdFromAnime(payload.data?.[0]);
+      } catch (error) {
+        console.warn("Could not resolve a MyAnimeList ID for CDNVideoHub:", error);
+      }
+    }
+
+    if (requestId !== state.watchRequestId) return;
+    if (titleId) {
+      setCvhTitleId(titleId, "mali");
+      if (state.activePlayer === "cvh") {
+        $("#cvhPlayerStatus").textContent = `CDNVideoHub · MAL ${titleId}`;
+      }
+    } else {
+      setCvhTitleId("4910542", "cvh");
+      if (state.activePlayer === "cvh") {
+        $("#cvhPlayerStatus").textContent = "ID не знайдено; використовується резервний каталог.";
+      }
+    }
+  }
+
+  function setActivePlayer(playerName) {
+    state.activePlayer = playerName;
+    $("#cvhPlayerContainer").hidden = playerName !== "cvh";
+    $("#anilibertyPlayer").hidden = playerName !== "aniliberty";
+  }
+
+  function showAniLibertyFallback(message) {
+    clearTimeout(state.cvhTimeout);
+    $("#cvhPlayerStatus").textContent = message;
+    setActivePlayer("aniliberty");
+    $("#playerSourceNote").textContent = "AniLiberty · резервний плеєр";
+  }
+
+  function selectCvhEpisode(number, title = "") {
+    const episodeNumber = Number(number);
+    if (!Number.isFinite(episodeNumber) || episodeNumber < 1) return;
+    const player = $("#myPlayer");
+    player.setAttribute("episode", String(episodeNumber));
+    state.cvhEpisode = {
+      ordinal: episodeNumber,
+      name: title,
+      seasonNumber: Number(player.getAttribute("season")) || 1
+    };
+    if (state.currentAnime?._source === "jikan") {
+      state.currentEpisodeIndex = episodeNumber - 1;
+    }
+    $("#currentEpisodeTitle").textContent =
+      `Серія ${episodeNumber}${title ? ` · ${title}` : ""}`;
+    try {
+      if (typeof player.selectEpisode === "function") {
+        player.selectEpisode(episodeNumber);
+      }
+    } catch (error) {
+      console.error("CDNVideoHub episode selection failed:", error);
+    }
+  }
+
+  function bindCvhPlayerEvents() {
+    const player = $("#myPlayer");
+    const logPlayerEvent = (event) => console.debug(`CDNVideoHub ${event.type}`, event.detail);
+    [
+      "init", "playStart", "playComplete", "volumeChange",
+      "qualityList", "currentQuality", "buffering", "adRequest", "adStart",
+      "adEnd", "rollState"
+    ].forEach((eventName) => player.addEventListener(eventName, logPlayerEvent));
+
+    player.addEventListener("ready", (event) => {
+      state.cvhReady = true;
+      clearTimeout(state.cvhTimeout);
+      $("#cvhPlayerStatus").textContent = "CDNVideoHub · готовий";
+      const episode = Number(player.getAttribute("episode")) || 1;
+      selectCvhEpisode(episode, state.cvhEpisode?.name || "");
+      logPlayerEvent(event);
+    });
+    player.addEventListener("changeState", (event) => {
+      console.debug("CDNVideoHub state:", event.detail?.state);
+    });
+    player.addEventListener("durationChange", (event) => {
+      const duration = Number(event.detail?.duration ?? event.detail);
+      if (Number.isFinite(duration) && duration >= 0) state.cvhDuration = duration;
+      logPlayerEvent(event);
+    });
+    player.addEventListener("currentTime", (event) => {
+      const time = Number(event.detail?.time);
+      if (state.activePlayer !== "cvh" || !Number.isFinite(time)) return;
+      const duration = Number(event.detail?.duration);
+      if (Number.isFinite(duration) && duration > 0) state.cvhDuration = duration;
+      saveCvhPlaybackProgress(time, state.cvhDuration);
+    });
+    player.addEventListener("episodeChange", (event) => {
+      const { seasonNumber, episodeNumber, episodeTitle, voiceName } = event.detail || {};
+      if (episodeNumber !== undefined && episodeNumber !== null) {
+        state.cvhEpisode = {
+          ordinal: episodeNumber,
+          name: episodeTitle || "",
+          seasonNumber: seasonNumber || 1,
+          voiceName: voiceName || ""
+        };
+        player.setAttribute("episode", String(episodeNumber));
+        $("#currentEpisodeTitle").textContent =
+          `Серія ${episodeNumber}${episodeTitle ? ` · ${episodeTitle}` : ""}${voiceName ? ` · ${voiceName}` : ""}`;
+        const episodes = state.currentAnime?.episodes || [];
+        const index = episodes.findIndex((episode, episodeIndex) =>
+          String(episode.ordinal || episodeIndex + 1) === String(episodeNumber)
+        );
+        if (index >= 0) {
+          state.currentEpisodeIndex = index;
+          renderEpisodeGrid(episodes);
+        }
+        if (state.activePlayer === "cvh") {
+          saveCvhPlaybackProgress(
+            Number(event.detail?.time) || 0,
+            Number(event.detail?.duration) || state.cvhDuration
+          );
+        }
+      }
+      logPlayerEvent(event);
+    });
+    ["noData", "error"].forEach((eventName) => {
+      player.addEventListener(eventName, (event) => {
+        const error = event.detail || {};
+        const message = error.message || "Джерело CDNVideoHub недоступне.";
+        console.error(`CDNVideoHub ${eventName}:`, error.errorCode, message);
+        showAniLibertyFallback(`${message}${error.errorCode ? ` (код ${error.errorCode})` : ""}`);
+      });
+    });
   }
 
   function posterUrl(item) {
@@ -933,13 +1110,23 @@
       itemId(item) === String(releaseId)
     ) || fallbackRelease || { id: releaseId, name: { main: "Завантаження..." }, genres: [] };
 
-            state.currentAnime = selected;
+    state.currentAnime = selected;
     openWatchPage(selected);
+    configureCvhPlayer(selected, requestId);
 
     if (selected._source === "jikan") {
       const trailerUrl = selected.trailer?.embed_url || selected.trailer?.url;
       const searchUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(titleOf(selected) + " anime trailer")}`;
-      $("#episodeGrid").innerHTML = '<p class="episode-empty">Прямі серії AniLiberty для цього тайтлу недоступні.</p>';
+      const episodeCount = Number(selected.episodes_total);
+      $("#episodeGridCount").textContent =
+        Number.isInteger(episodeCount) && episodeCount > 0 ? `${episodeCount} серій` : "";
+      $("#episodeGrid").innerHTML = Number.isInteger(episodeCount) && episodeCount > 0 && episodeCount <= 500
+        ? Array.from({ length: episodeCount }, (_, index) => `
+          <button class="episode-button ${index === 0 ? "active" : ""}" type="button" data-cvh-episode="${index + 1}">
+            <strong>Серія ${index + 1}</strong>
+            <span>Перегляд серії</span>
+          </button>`).join("")
+        : '<p class="episode-empty">Прямі серії AniLiberty для цього тайтлу недоступні.</p>';
       $("#videoPlaceholder").innerHTML = trailerUrl
         ? `<a class="trailer-fallback-link" href="${escapeHtml(trailerUrl)}" target="_blank" rel="noopener noreferrer">▶ Відкрити трейлер</a>`
         : `<a class="trailer-fallback-link" href="${escapeHtml(searchUrl)}" target="_blank" rel="noopener noreferrer">▶ Знайти трейлер / озвучку</a>`;
@@ -1027,9 +1214,12 @@
   }
 
   function openWatchPage(release) {
+    clearTimeout(state.cvhTimeout);
     stopPlayerPlayback();
     state.currentEpisode = null;
     state.currentEpisodeIndex = 0;
+    state.cvhEpisode = null;
+    state.cvhDuration = 0;
     $("#franchiseBlock").hidden = true;
     $("#franchiseList").innerHTML = "";
     $("#videoPlaceholder").innerHTML =
@@ -1052,6 +1242,7 @@
 
   function closeWatchPage() {
     state.watchRequestId += 1;
+    clearTimeout(state.cvhTimeout);
     saveCurrentPlaybackProgress(true);
     stopPlayerPlayback();
     $("#franchiseBlock").hidden = true;
@@ -1170,7 +1361,8 @@
     if (state.currentEpisode) saveCurrentPlaybackProgress(true);
     state.lastHistorySaveAt = 0;
     state.currentEpisodeIndex = index;
-        state.currentEpisode = episode;
+    state.currentEpisode = episode;
+    selectCvhEpisode(episode.ordinal || index + 1, episode.name || "");
     $("#currentEpisodeTitle").textContent =
       `Серія ${episode.ordinal || index + 1}${episode.name ? ` · ${episode.name}` : ""}`;
     renderEpisodeGrid(episodes);
@@ -1714,7 +1906,7 @@
   }
 
   async function saveHistory(release, episode = null, episodeIndex = -1, progress = null) {
-    if ($("#playerVideo")?.paused) return;
+    if (!progress && $("#playerVideo")?.paused) return;
     const user = getCurrentUser();
     if (!user) return;
     const history = readStorage(DB.storage.history, {});
@@ -1733,6 +1925,9 @@
       poster: posterUrl(release),
       episodeLabel: episodeNumber === null ? "Перегляд" : `Серія ${episodeNumber}`,
       episodeOrdinal: episodeNumber,
+      seasonNumber: episode?.seasonNumber || null,
+      episodeTitle: episode?.name || "",
+      voiceName: episode?.voiceName || "",
       episodeIndex: episodeIndex >= 0 ? episodeIndex : null,
       currentTime,
       duration,
@@ -1765,6 +1960,20 @@
       currentTime: video.currentTime,
       duration: video.duration
     });
+  }
+
+  function saveCvhPlaybackProgress(currentTime, duration) {
+    const now = Date.now();
+    if (now - state.lastHistorySaveAt < 5000) return;
+    state.lastHistorySaveAt = now;
+    const episode = state.cvhEpisode || state.currentEpisode;
+    let episodeIndex = state.currentEpisodeIndex;
+    if (state.cvhEpisode && Array.isArray(state.currentAnime?.episodes)) {
+      episodeIndex = state.currentAnime.episodes.findIndex((item, index) =>
+        String(item.ordinal || index + 1) === String(state.cvhEpisode.ordinal)
+      );
+    }
+    saveHistory(state.currentAnime, episode, episodeIndex, { currentTime, duration });
   }
 
   function formatHistoryTime(seconds) {
@@ -2281,6 +2490,7 @@
   }
 
   function bindEvents() {
+    bindCvhPlayerEvents();
     $$("[data-page]").forEach((link) => link.addEventListener("click", (event) => {
       event.preventDefault();
       navigateToPage(link.dataset.page);
@@ -2365,9 +2575,26 @@
       const button = event.target.closest("[data-franchise-id]");
       if (button?.dataset.franchiseId) openPlayer(button.dataset.franchiseId);
     });
-            $("#episodeGrid").addEventListener("click", (event) => {
+    $("#episodeGrid").addEventListener("click", (event) => {
       const button = event.target.closest("[data-episode-index]");
       if (button) selectEpisode(Number(button.dataset.episodeIndex));
+      const cvhButton = event.target.closest("[data-cvh-episode]");
+      if (cvhButton) {
+        $$("#episodeGrid [data-cvh-episode]").forEach((item) =>
+          item.classList.toggle("active", item === cvhButton)
+        );
+        selectCvhEpisode(Number(cvhButton.dataset.cvhEpisode));
+      }
+    });
+    $("#useCvhPlayer").addEventListener("click", () => {
+      saveCurrentPlaybackProgress(true);
+      stopPlayerPlayback();
+      setActivePlayer("cvh");
+      $("#playerSourceNote").textContent = "CDNVideoHub";
+    });
+    $("#useAniLibertyPlayer").addEventListener("click", () => {
+      setActivePlayer("aniliberty");
+      $("#playerSourceNote").textContent = "AniLiberty · резервний плеєр";
     });
     $("#playerVideo").addEventListener("playing", () => saveCurrentPlaybackProgress(true));
     $("#playerVideo").addEventListener("timeupdate", () => {
