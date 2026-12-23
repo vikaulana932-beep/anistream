@@ -373,6 +373,16 @@
     </section>
   </div>
 
-  <div class="toast-region" id="toastRegion" aria-live="polite"></div>
+  <div class="toast-region" id="toastRegion" aria-live="polite"></div> 
+
+  <script>
+    ["firebase-app-compat.js", "firebase-firestore-compat.js"].forEach(function(f) {
+      document.write('<scr' + 'ipt src="https://www.gstatic.' + 'com/firebasejs/10.12.2/' + f + '"><\/scr' + 'ipt>');
+    });
+  </script>
+  <script src="database.js?v=20261223-08"></script>
+  <script src="script.js?v=20261223-08"></script>
+
+  
 </body>
 </html>
