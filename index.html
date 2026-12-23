@@ -370,32 +370,17 @@
     </section>
   </div>
 
-  <div class="toast-region" id="toastRegion" aria-live="polite"></div> 
-
-   <script>
-    (function() {
-      var base = "https://www.gstatic." + "com/firebasejs/10.12.2/";
-      var s1 = document.createElement("script");
-      s1.src = base + "firebase-app-compat.js";
-      s1.onload = function() {
-        var s2 = document.createElement("script");
-        s2.src = base + "firebase-firestore-compat.js";
-        s2.onload = function() {
-          var s3 = document.createElement("script");
-          s3.src = "database.js?v=20261223-10";
-          s3.onload = function() {
-            var s4 = document.createElement("script");
-            s4.src = "script.js?v=20261223-10";
-            document.body.appendChild(s4);
-          };
-          document.body.appendChild(s3);
-        };
-        document.body.appendChild(s2);
-      };
-      document.body.appendChild(s1);
-    })();
+  <div class="toast-region" id="toastRegion" aria-live="polite"></div>  
+    <script>
+    ["firebase-app-compat.js", "firebase-firestore-compat.js"].forEach(function(name) {
+      var s = document.createElement("script");
+      s.defer = true;
+      s.src = "https://www.gstatic." + "com/firebasejs/10.12.2/" + name;
+      document.head.appendChild(s);
+    });
   </script>
+  <script defer src="database.js?v=20261223-33"></script>
+  <script defer src="script.js?v=20261223-33"></script>
 
-  
 </body>
 </html>
