@@ -2647,93 +2647,40 @@
     if (readStorage(DB.storage.theme, "light") === "dark") {
       document.body.classList.add("dark-theme");  
 
+    
     }
     loadInitialSixty().finally(() => {
       loadFullCatalogInBackground();
       loadJikanCatalogInBackground();
     });
-  }
 
-    if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", init);
-  } else {
-    init();
-  }
-
-})();
-
-// Синхронізація історії в реальному часі (Firebase onSnapshot) без перезавантаження сторінки
-(function() {
-  let lastJson = "";
-  let unsubscribe = null;
-
-  function getDb() {
-    try {
-      const cfg = window.AniDatabase && window.AniDatabase.firebaseConfig;
-      if (!window.firebase || !cfg || !cfg.apiKey || cfg.apiKey.includes("PLACEHOLDER")) return null;
-      if (!firebase.apps.length) firebase.initializeApp(cfg);
-      return firebase.firestore();
-    } catch (e) { return null; }
-  }
-
-  function refreshHistoryBlock() {
-    fetch(window.location.href, { cache: "no-store" }).catch(() => {});
-    const historyGrid = document.querySelector("#historyList, #historyGrid, .history-grid, [data-history-list]");
-    if (!historyGrid) return;
-    const key = (window.AniDatabase && window.AniDatabase.storage && window.AniDatabase.storage.history) || "anistream_history";
-    const userKey = (window.AniDatabase && window.AniDatabase.storage && window.AniDatabase.storage.currentUser) || "anistream_current_user";
-    try {
-      const allHistory = JSON.parse(localStorage.getItem(key) || "{}");
-      const currentUser = JSON.parse(localStorage.getItem(userKey) || "null");
-      const login = typeof currentUser === "string" ? currentUser : (currentUser && (currentUser.login || currentUser.username || currentUser.name));
-      const list = (login && Array.isArray(allHistory[login])) ? allHistory[login] : [];
-      if (!list.length) return;
-      const sampleCard = historyGrid.querySelector("article, .anime-card, .history-card, a");
-      if (sampleCard) {
-        window.dispatchEvent(new StorageEvent("storage", { key: key, newValue: JSON.stringify(allHistory) }));
+    // Живе оновлення блоку історії без перезавантаження сторінки
+    (function startLiveHistory() {
+      initCloudSync();
+      if (!cloudDb) {
+        setTimeout(startLiveHistory, 800);
+        return;
       }
-    } catch (e) {}
-  }
+      const key = DB.storage.history;
+      const ref = cloudDb.collection("anistream_data").doc(key);
+      let lastKnownJson = localStorage.getItem(key) || "{}";
 
-  function startRealtimeSync() {
-    const db = getDb();
-    if (!db) {
-      setTimeout(startRealtimeSync, 1000);
-      return;
-    }
-    const key = (window.AniDatabase && window.AniDatabase.storage && window.AniDatabase.storage.history) || "anistream_history";
-    const ref = db.collection("anistream_data").doc(key);
-
-    if (unsubscribe) unsubscribe();
-    unsubscribe = ref.onSnapshot((snap) => {
-      if (!snap.exists || !snap.data() || !snap.data().value) return;
-      const remoteObj = snap.data().value;
-      const remoteJson = JSON.stringify(remoteObj);
-      const localJson = localStorage.getItem(key) || "{}";
-      if (remoteJson !== localJson && remoteJson !== "{}") {
-        localStorage.setItem(key, remoteJson);
-        lastJson = remoteJson;
-        refreshHistoryBlock();
-      }
-    }, () => {});
-
-    setInterval(async () => {
-      try {
-        const localJson = localStorage.getItem(key) || "{}";
-        const localObj = JSON.parse(localJson);
-        const hasData = localObj && typeof localObj === "object" && Object.keys(localObj).some(u => Array.isArray(localObj[u]) && localObj[u].length > 0);
-        if (hasData && localJson !== lastJson) {
-          lastJson = localJson;
-          await ref.set({ value: localObj, updatedAt: Date.now() }, { merge: true });
+      ref.onSnapshot((snap) => {
+        if (!snap.exists || !snap.data() || !snap.data().value) return;
+        const remoteJson = JSON.stringify(snap.data().value);
+        if (remoteJson !== lastKnownJson && remoteJson !== "{}") {
+          lastKnownJson = remoteJson;
+          localStorage.setItem(key, remoteJson);
+          renderHistory();
         }
-      } catch (e) {}
-    }, 2000);
+      }, () => {});
+    })();
   }
 
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", startRealtimeSync);
+    document.addEventListener("DOMContentLoaded", init);
   } else {
-    startRealtimeSync();
+    init();
   }
 })();
 
