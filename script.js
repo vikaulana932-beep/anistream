@@ -2653,8 +2653,7 @@
       loadFullCatalogInBackground();
       loadJikanCatalogInBackground();
     });
-
-        // Живе оновлення та синхронне видалення історії на всіх пристроях
+    // Живе оновлення та синхронне видалення історії на всіх пристроях
     (function startLiveHistory() {
       initCloudSync();
       if (!cloudDb) {
@@ -2677,7 +2676,7 @@
         }
       };
 
-      ref.onSnapshot((snap) => {
+      ref.onSnapshot(function(snap) {
         if (!snap.exists || !snap.data() || snap.data().value === undefined) return;
         const remoteJson = JSON.stringify(snap.data().value);
         const currentLocalJson = localStorage.getItem(key) || "{}";
@@ -2690,7 +2689,7 @@
           if (typeof renderAllHistory === "function") renderAllHistory();
           if (typeof renderHistoryPage === "function") renderHistoryPage();
         }
-      }, () => {});
+      });
     })();
   }
 
