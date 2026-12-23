@@ -2652,9 +2652,7 @@
     loadInitialSixty().finally(() => {
       loadFullCatalogInBackground();
       loadJikanCatalogInBackground();
-    });
-
-    // Живе оновлення блоку історії без перезавантаження сторінки
+      // Живе оновлення блоку історії (включно з очищенням) без перезавантаження
     (function startLiveHistory() {
       initCloudSync();
       if (!cloudDb) {
@@ -2666,16 +2664,20 @@
       let lastKnownJson = localStorage.getItem(key) || "{}";
 
       ref.onSnapshot((snap) => {
-        if (!snap.exists || !snap.data() || !snap.data().value) return;
+        if (!snap.exists || !snap.data() || snap.data().value === undefined) return;
         const remoteJson = JSON.stringify(snap.data().value);
-        if (remoteJson !== lastKnownJson && remoteJson !== "{}") {
+        const currentLocalJson = localStorage.getItem(key) || "{}";
+        if (remoteJson !== currentLocalJson && remoteJson !== lastKnownJson) {
           lastKnownJson = remoteJson;
           localStorage.setItem(key, remoteJson);
           renderHistory();
+          if (typeof renderAllHistory === "function") renderAllHistory();
+          if (typeof renderHistoryPage === "function") renderHistoryPage();
         }
       }, () => {});
     })();
   }
+
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", init);
