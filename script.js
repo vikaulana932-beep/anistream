@@ -2656,3 +2656,42 @@
 
   document.addEventListener("DOMContentLoaded", init);
 })();
+// Автоматична хмарна синхронізація історії між пристроями (Firebase Firestore)
+(function() {
+  let lastSyncedJson = "";
+  function getDb() {
+    try {
+      const cfg = window.AniDatabase && window.AniDatabase.firebaseConfig;
+      if (!window.firebase || !cfg || !cfg.apiKey || cfg.apiKey.includes("PLACEHOLDER")) return null;
+      if (!firebase.apps.length) firebase.initializeApp(cfg);
+      return firebase.firestore();
+    } catch (e) { return null; }
+  }
+  async function syncNow() {
+    const db = getDb();
+    const key = (window.AniDatabase && window.AniDatabase.storage && window.AniDatabase.storage.history) || "anistream_history";
+    if (!db) return;
+    try {
+      const ref = db.collection("anistream_data").doc(key);
+      const localRaw = localStorage.getItem(key) || "{}";
+      const localObj = JSON.parse(localRaw);
+      const hasLocal = localObj && typeof localObj === "object" && Object.keys(localObj).some(u => Array.isArray(localObj[u]) && localObj[u].length > 0);
+      if (hasLocal && localRaw !== lastSyncedJson) {
+        await ref.set({ value: localObj, updatedAt: Date.now() }, { merge: true });
+        lastSyncedJson = localRaw;
+      } else {
+        const snap = await ref.get();
+        if (snap.exists && snap.data() && snap.data().value) {
+          const remoteRaw = JSON.stringify(snap.data().value);
+          if (remoteRaw !== localRaw && remoteRaw !== "{}") {
+            localStorage.setItem(key, remoteRaw);
+            lastSyncedJson = remoteRaw;
+            location.reload();
+          }
+        }
+      }
+    } catch (e) {}
+  }
+  setInterval(syncNow, 4000);
+  window.addEventListener("load", () => setTimeout(syncNow, 1500));
+})();
