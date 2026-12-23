@@ -2652,7 +2652,8 @@
     loadInitialSixty().finally(() => {
       loadFullCatalogInBackground();
       loadJikanCatalogInBackground();
-      // Живе оновлення блоку історії (включно з очищенням) без перезавантаження
+      
+         // Живе оновлення та синхронне видалення історії на всіх пристроях
     (function startLiveHistory() {
       initCloudSync();
       if (!cloudDb) {
@@ -2662,22 +2663,34 @@
       const key = DB.storage.history;
       const ref = cloudDb.collection("anistream_data").doc(key);
       let lastKnownJson = localStorage.getItem(key) || "{}";
+      let isApplyingRemote = false;
+
+      const origSetItem = localStorage.setItem.bind(localStorage);
+      localStorage.setItem = function(k, v) {
+        origSetItem(k, v);
+        if (k === key && !isApplyingRemote && v !== lastKnownJson) {
+          lastKnownJson = v;
+          try {
+            ref.set({ value: JSON.parse(v || "{}"), updatedAt: Date.now() });
+          } catch (e) {}
+        }
+      };
 
       ref.onSnapshot((snap) => {
         if (!snap.exists || !snap.data() || snap.data().value === undefined) return;
         const remoteJson = JSON.stringify(snap.data().value);
         const currentLocalJson = localStorage.getItem(key) || "{}";
-        if (remoteJson !== currentLocalJson && remoteJson !== lastKnownJson) {
+        if (remoteJson !== currentLocalJson) {
+          isApplyingRemote = true;
           lastKnownJson = remoteJson;
-          localStorage.setItem(key, remoteJson);
+          origSetItem(key, remoteJson);
+          isApplyingRemote = false;
           renderHistory();
           if (typeof renderAllHistory === "function") renderAllHistory();
           if (typeof renderHistoryPage === "function") renderHistoryPage();
         }
       }, () => {});
     })();
-  }
-
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", init);
