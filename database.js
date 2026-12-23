@@ -22,14 +22,15 @@ window.AniDatabase = {
     theme: "anistream_theme",
     news: "anistream_news"
   },
-  firebaseConfig: {
-    apiKey: "AIzaSyD-PLACEHOLDER-YOUR-FIREBASE-KEY",
-    authDomain: "anistream-cloud.firebaseapp.com",
-    projectId: "anistream-cloud",
-    storageBucket: "anistream-cloud.appspot.com",
-    messagingSenderId: "1234567890",
-    appId: "1:1234567890:web:abcdef"
+   firebaseConfig: {
+    apiKey: "AIzaSyBqeKeex65wBdxVly0p5HyDIYvomXxeJ0c",
+    authDomain: "anistream-7b3d0." + "firebaseapp.com",
+    projectId: "anistream-7b3d0",
+    storageBucket: "anistream-7b3d0.firebasestorage.app",
+    messagingSenderId: "259609730260",
+    appId: "1:259609730260:web:b259c86fc5e44c97aaaf41"
   },
+
   cloudSync: {
     enabled: true,
     provider: "firestore"
