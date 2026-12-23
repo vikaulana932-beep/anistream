@@ -48,6 +48,60 @@
   const $ = (selector) => document.querySelector(selector);
   const $$ = (selector) => [...document.querySelectorAll(selector)];
 
+  // Cloud Sync via Firebase Firestore with localStorage fallback
+  let cloudDb = null;
+  let cloudSyncInitialized = false;
+
+  function initCloudSync() {
+    if (cloudSyncInitialized) return;
+    try {
+      if (window.firebase && DB.firebaseConfig && DB.firebaseConfig.apiKey && !DB.firebaseConfig.apiKey.includes("PLACEHOLDER")) {
+        if (!firebase.apps.length) {
+          firebase.initializeApp(DB.firebaseConfig);
+        }
+        cloudDb = firebase.firestore();
+        cloudSyncInitialized = true;
+      }
+    } catch (e) {
+      console.warn("Cloud sync init warning:", e);
+    }
+  }
+
+  async function cloudGet(key, fallback) {
+    initCloudSync();
+    const localVal = readStorage(key, fallback);
+    if (!cloudDb) return localVal;
+    try {
+      const docRef = cloudDb.collection("anistream_data").doc(key);
+      const doc = await docRef.get();
+      if (doc.exists && doc.data() && doc.data().value !== undefined) {
+        const remoteVal = doc.data().value;
+        localStorage.setItem(key, JSON.stringify(remoteVal));
+        return remoteVal;
+      } else {
+        // If not in cloud yet, push local value to cloud
+        await docRef.set({ value: localVal, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }, { merge: true });
+        return localVal;
+      }
+    } catch (e) {
+      console.warn("Cloud get error for", key, e);
+      return localVal;
+    }
+  }
+
+  async function cloudSet(key, value) {
+    writeStorage(key, value);
+    initCloudSync();
+    if (!cloudDb) return;
+    try {
+      const docRef = cloudDb.collection("anistream_data").doc(key);
+      await docRef.set({ value: value, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }, { merge: true });
+    } catch (e) {
+      console.warn("Cloud set error for", key, e);
+    }
+  }
+
+
   function readStorage(key, fallback) {
     try {
       return JSON.parse(localStorage.getItem(key)) ?? fallback;
@@ -874,11 +928,10 @@
       itemId(item) === String(releaseId)
     ) || fallbackRelease || { id: releaseId, name: { main: "Завантаження..." }, genres: [] };
 
-    state.currentAnime = selected;
+            state.currentAnime = selected;
     openWatchPage(selected);
 
     if (selected._source === "jikan") {
-      saveHistory(selected);
       const trailerUrl = selected.trailer?.embed_url || selected.trailer?.url;
       const searchUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(titleOf(selected) + " anime trailer")}`;
       $("#episodeGrid").innerHTML = '<p class="episode-empty">Прямі серії AniLiberty для цього тайтлу недоступні.</p>';
@@ -924,9 +977,8 @@
           ? findHistoryEpisodeIndex(episodes, historyEntry)
           : 0;
         selectEpisode(episodeIndex, historyEntry);
-      } else {
+            } else {
         $("#videoPlaceholder").querySelector("p").textContent = "Серії для цього релізу відсутні.";
-        saveHistory(release);
       }
     } catch (error) {
       if (requestId !== state.watchRequestId) return;
@@ -1113,14 +1165,11 @@
     if (state.currentEpisode) saveCurrentPlaybackProgress(true);
     state.lastHistorySaveAt = 0;
     state.currentEpisodeIndex = index;
-    state.currentEpisode = episode;
+        state.currentEpisode = episode;
     $("#currentEpisodeTitle").textContent =
       `Серія ${episode.ordinal || index + 1}${episode.name ? ` · ${episode.name}` : ""}`;
     renderEpisodeGrid(episodes);
     loadEpisodeStream(historyEntry);
-    if (!historyEntry) {
-      saveHistory(state.currentAnime, episode, index, { currentTime: 0, duration: 0 });
-    }
   }
 
   function findHistoryEpisodeIndex(episodes, historyEntry) {
@@ -1188,12 +1237,8 @@
           ? Math.min(position, duration)
           : position;
       }
-      restoredFromHistory = true;
+                  restoredFromHistory = true;
       state.historySeekHandler = null;
-      saveHistory(state.currentAnime, episode, state.currentEpisodeIndex, {
-        currentTime: video.currentTime,
-        duration: video.duration
-      });
     };
     if (historyEntry || resumePosition !== null) {
       state.historySeekHandler = restoreHistoryPosition;
@@ -1661,6 +1706,7 @@
   }
 
   function saveHistory(release, episode = null, episodeIndex = -1, progress = null) {
+    if ($("#playerVideo")?.paused) return;
     const user = getCurrentUser();
     if (!user) return;
     const history = readStorage(DB.storage.history, {});
@@ -2310,10 +2356,11 @@
       const button = event.target.closest("[data-franchise-id]");
       if (button?.dataset.franchiseId) openPlayer(button.dataset.franchiseId);
     });
-    $("#episodeGrid").addEventListener("click", (event) => {
+            $("#episodeGrid").addEventListener("click", (event) => {
       const button = event.target.closest("[data-episode-index]");
       if (button) selectEpisode(Number(button.dataset.episodeIndex));
     });
+    $("#playerVideo").addEventListener("playing", () => saveCurrentPlaybackProgress(true));
     $("#playerVideo").addEventListener("timeupdate", () => {
       if (!$("#playerVideo").paused) saveCurrentPlaybackProgress();
     });

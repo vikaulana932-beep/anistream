@@ -21,5 +21,18 @@ window.AniDatabase = {
     animeComments: "anistream_anime_comments",
     theme: "anistream_theme",
     news: "anistream_news"
+  },
+  firebaseConfig: {
+    apiKey: "AIzaSyD-PLACEHOLDER-YOUR-FIREBASE-KEY",
+    authDomain: "anistream-cloud.firebaseapp.com",
+    projectId: "anistream-cloud",
+    storageBucket: "anistream-cloud.appspot.com",
+    messagingSenderId: "1234567890",
+    appId: "1:1234567890:web:abcdef"
+  },
+  cloudSync: {
+    enabled: true,
+    provider: "firestore"
   }
 };
+
