@@ -2656,9 +2656,14 @@
 
   document.addEventListener("DOMContentLoaded", init);
 })();
-// Автоматична хмарна синхронізація історії між пристроями (Firebase Firestore)
+
+
+
+ // Автоматична хмарна синхронізація історії між пристроями (Firebase Firestore)
 (function() {
   let lastSyncedJson = "";
+  let isFirstCheck = true;
+
   function getDb() {
     try {
       const cfg = window.AniDatabase && window.AniDatabase.firebaseConfig;
@@ -2667,6 +2672,7 @@
       return firebase.firestore();
     } catch (e) { return null; }
   }
+
   async function syncNow() {
     const db = getDb();
     const key = (window.AniDatabase && window.AniDatabase.storage && window.AniDatabase.storage.history) || "anistream_history";
@@ -2676,22 +2682,28 @@
       const localRaw = localStorage.getItem(key) || "{}";
       const localObj = JSON.parse(localRaw);
       const hasLocal = localObj && typeof localObj === "object" && Object.keys(localObj).some(u => Array.isArray(localObj[u]) && localObj[u].length > 0);
-      if (hasLocal && localRaw !== lastSyncedJson) {
+
+      if (!isFirstCheck && hasLocal && localRaw !== lastSyncedJson) {
         await ref.set({ value: localObj, updatedAt: Date.now() }, { merge: true });
         lastSyncedJson = localRaw;
       } else {
         const snap = await ref.get();
         if (snap.exists && snap.data() && snap.data().value) {
           const remoteRaw = JSON.stringify(snap.data().value);
+          lastSyncedJson = remoteRaw;
           if (remoteRaw !== localRaw && remoteRaw !== "{}") {
             localStorage.setItem(key, remoteRaw);
-            lastSyncedJson = remoteRaw;
             location.reload();
           }
+        } else if (hasLocal) {
+          await ref.set({ value: localObj, updatedAt: Date.now() }, { merge: true });
+          lastSyncedJson = localRaw;
         }
       }
+      isFirstCheck = false;
     } catch (e) {}
   }
-  setInterval(syncNow, 4000);
-  window.addEventListener("load", () => setTimeout(syncNow, 1500));
+
+  setInterval(syncNow, 3000);
+  window.addEventListener("load", () => setTimeout(syncNow, 600));
 })();
