@@ -2662,11 +2662,10 @@
 
 })();
 
-
-// Автоматична хмарна синхронізація історії між пристроями (Firebase Firestore)
+// Синхронізація історії в реальному часі (Firebase onSnapshot) без перезавантаження сторінки
 (function() {
-  let lastSyncedJson = "";
-  let isFirstCheck = true;
+  let lastJson = "";
+  let unsubscribe = null;
 
   function getDb() {
     try {
@@ -2677,40 +2676,64 @@
     } catch (e) { return null; }
   }
 
-  async function syncNow() {
-    const db = getDb();
+  function refreshHistoryBlock() {
+    fetch(window.location.href, { cache: "no-store" }).catch(() => {});
+    const historyGrid = document.querySelector("#historyList, #historyGrid, .history-grid, [data-history-list]");
+    if (!historyGrid) return;
     const key = (window.AniDatabase && window.AniDatabase.storage && window.AniDatabase.storage.history) || "anistream_history";
-    if (!db) return;
+    const userKey = (window.AniDatabase && window.AniDatabase.storage && window.AniDatabase.storage.currentUser) || "anistream_current_user";
     try {
-      const ref = db.collection("anistream_data").doc(key);
-      const localRaw = localStorage.getItem(key) || "{}";
-      const localObj = JSON.parse(localRaw);
-      const hasLocal = localObj && typeof localObj === "object" && Object.keys(localObj).some(u => Array.isArray(localObj[u]) && localObj[u].length > 0);
-
-      if (isFirstCheck) {
-        isFirstCheck = false;
-        const snap = await ref.get();
-        if (snap.exists && snap.data() && snap.data().value) {
-          const remoteRaw = JSON.stringify(snap.data().value);
-          lastSyncedJson = remoteRaw;
-          if (remoteRaw !== localRaw && remoteRaw !== "{}") {
-            localStorage.setItem(key, remoteRaw);
-            window.dispatchEvent(new Event("storage"));
-          }
-        } else if (hasLocal) {
-          await ref.set({ value: localObj, updatedAt: Date.now() }, { merge: true });
-          lastSyncedJson = localRaw;
-        }
-        return;
-      }
-
-      if (hasLocal && localRaw !== lastSyncedJson) {
-        await ref.set({ value: localObj, updatedAt: Date.now() }, { merge: true });
-        lastSyncedJson = localRaw;
+      const allHistory = JSON.parse(localStorage.getItem(key) || "{}");
+      const currentUser = JSON.parse(localStorage.getItem(userKey) || "null");
+      const login = typeof currentUser === "string" ? currentUser : (currentUser && (currentUser.login || currentUser.username || currentUser.name));
+      const list = (login && Array.isArray(allHistory[login])) ? allHistory[login] : [];
+      if (!list.length) return;
+      const sampleCard = historyGrid.querySelector("article, .anime-card, .history-card, a");
+      if (sampleCard) {
+        window.dispatchEvent(new StorageEvent("storage", { key: key, newValue: JSON.stringify(allHistory) }));
       }
     } catch (e) {}
   }
 
-  setInterval(syncNow, 4000);
-  window.addEventListener("load", () => setTimeout(syncNow, 500));
+  function startRealtimeSync() {
+    const db = getDb();
+    if (!db) {
+      setTimeout(startRealtimeSync, 1000);
+      return;
+    }
+    const key = (window.AniDatabase && window.AniDatabase.storage && window.AniDatabase.storage.history) || "anistream_history";
+    const ref = db.collection("anistream_data").doc(key);
+
+    if (unsubscribe) unsubscribe();
+    unsubscribe = ref.onSnapshot((snap) => {
+      if (!snap.exists || !snap.data() || !snap.data().value) return;
+      const remoteObj = snap.data().value;
+      const remoteJson = JSON.stringify(remoteObj);
+      const localJson = localStorage.getItem(key) || "{}";
+      if (remoteJson !== localJson && remoteJson !== "{}") {
+        localStorage.setItem(key, remoteJson);
+        lastJson = remoteJson;
+        refreshHistoryBlock();
+      }
+    }, () => {});
+
+    setInterval(async () => {
+      try {
+        const localJson = localStorage.getItem(key) || "{}";
+        const localObj = JSON.parse(localJson);
+        const hasData = localObj && typeof localObj === "object" && Object.keys(localObj).some(u => Array.isArray(localObj[u]) && localObj[u].length > 0);
+        if (hasData && localJson !== lastJson) {
+          lastJson = localJson;
+          await ref.set({ value: localObj, updatedAt: Date.now() }, { merge: true });
+        }
+      } catch (e) {}
+    }, 2000);
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", startRealtimeSync);
+  } else {
+    startRealtimeSync();
+  }
 })();
+
