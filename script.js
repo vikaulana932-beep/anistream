@@ -89,7 +89,7 @@
     }
   }
 
-  async function cloudSet(key, value) {
+    async function cloudSet(key, value) {
     writeStorage(key, value);
     initCloudSync();
     if (!cloudDb) return;
@@ -99,6 +99,11 @@
     } catch (e) {
       console.warn("Cloud set error for", key, e);
     }
+  }
+
+  async function loadHistoryFromFirebase() {
+    const key = DB.storage.history;
+    await cloudGet(key, {});
   }
 
 
@@ -1374,7 +1379,7 @@
     $("#authTitle").textContent = mode === "login" ? "Вхід до AniStream" : "Створення акаунту";
   }
 
-  function handleAuth(event) {
+  async function handleAuth(event) {
     event.preventDefault();
     const nickname = $("#authNickname").value.trim();
     const password = $("#authPassword").value;
@@ -1405,8 +1410,9 @@
       writeStorage(DB.storage.users, users);
       writeStorage(DB.storage.currentUser, user);
       closeAuthModal();
-      updateHeader();
-      renderChat();
+            await loadHistoryFromFirebase();
+            updateHeader();
+            renderChat();
       showToast(getLang() === "ru" ? "Аккаунт создан." : (getLang() === "en" ? "Account created." : "Акаунт створено."));
       return;
     }
@@ -1416,8 +1422,9 @@
       const admin = { nickname: "admin", password: adminPassword, avatar: "A", role: "admin" };
       writeStorage(DB.storage.currentUser, admin);
       closeAuthModal();
-      updateHeader();
-      renderChat();
+            await loadHistoryFromFirebase();
+            updateHeader();
+            renderChat();
       showToast(getLang() === "ru" ? "Вход выполнен" : (getLang() === "en" ? "Login successful" : "Вхід виконано"));
       return;
     }
@@ -1431,8 +1438,9 @@
     }
     writeStorage(DB.storage.currentUser, user);
     closeAuthModal();
-    updateHeader();
-    renderChat();
+          await loadHistoryFromFirebase();
+          updateHeader();
+          renderChat();
     showToast(getLang() === "ru" ? "Вход выполнен" : (getLang() === "en" ? "Login successful" : "Вхід виконано"));
   }
 
@@ -1705,7 +1713,7 @@
     return match?.[1] || null;
   }
 
-  function saveHistory(release, episode = null, episodeIndex = -1, progress = null) {
+  async function saveHistory(release, episode = null, episodeIndex = -1, progress = null) {
     if ($("#playerVideo")?.paused) return;
     const user = getCurrentUser();
     if (!user) return;
@@ -1742,11 +1750,12 @@
         return String(previousEpisode) !== episodeKey;
       })
     ];
-    writeStorage(DB.storage.history, history);
+        writeStorage(DB.storage.history, history);
+    await cloudSet(DB.storage.history, history);
     renderHistory();
   }
 
-  function saveCurrentPlaybackProgress(force = false) {
+  async function saveCurrentPlaybackProgress(force = false) {
     if (!state.currentAnime || !state.currentEpisode) return;
     const now = Date.now();
     if (!force && now - state.lastHistorySaveAt < 5000) return;
