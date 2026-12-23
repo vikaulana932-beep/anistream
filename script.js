@@ -2652,8 +2652,7 @@
     loadInitialSixty().finally(() => {
       loadFullCatalogInBackground();
       loadJikanCatalogInBackground();
-      
-         // Живе оновлення та синхронне видалення історії на всіх пристроях
+        // Живе оновлення та синхронне видалення історії на всіх пристроях
     (function startLiveHistory() {
       initCloudSync();
       if (!cloudDb) {
@@ -2691,6 +2690,7 @@
         }
       }, () => {});
     })();
+  }
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", init);
@@ -2698,4 +2698,3 @@
     init();
   }
 })();
-
