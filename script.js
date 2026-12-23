@@ -2658,8 +2658,7 @@
 })();
 
 
-
- // Автоматична хмарна синхронізація історії між пристроями (Firebase Firestore)
+// Автоматична хмарна синхронізація історії між пристроями (Firebase Firestore)
 (function() {
   let lastSyncedJson = "";
   let isFirstCheck = true;
@@ -2683,27 +2682,30 @@
       const localObj = JSON.parse(localRaw);
       const hasLocal = localObj && typeof localObj === "object" && Object.keys(localObj).some(u => Array.isArray(localObj[u]) && localObj[u].length > 0);
 
-      if (!isFirstCheck && hasLocal && localRaw !== lastSyncedJson) {
-        await ref.set({ value: localObj, updatedAt: Date.now() }, { merge: true });
-        lastSyncedJson = localRaw;
-      } else {
+      if (isFirstCheck) {
+        isFirstCheck = false;
         const snap = await ref.get();
         if (snap.exists && snap.data() && snap.data().value) {
           const remoteRaw = JSON.stringify(snap.data().value);
           lastSyncedJson = remoteRaw;
           if (remoteRaw !== localRaw && remoteRaw !== "{}") {
             localStorage.setItem(key, remoteRaw);
-            location.reload();
+            window.dispatchEvent(new Event("storage"));
           }
         } else if (hasLocal) {
           await ref.set({ value: localObj, updatedAt: Date.now() }, { merge: true });
           lastSyncedJson = localRaw;
         }
+        return;
       }
-      isFirstCheck = false;
+
+      if (hasLocal && localRaw !== lastSyncedJson) {
+        await ref.set({ value: localObj, updatedAt: Date.now() }, { merge: true });
+        lastSyncedJson = localRaw;
+      }
     } catch (e) {}
   }
 
-  setInterval(syncNow, 3000);
-  window.addEventListener("load", () => setTimeout(syncNow, 600));
+  setInterval(syncNow, 4000);
+  window.addEventListener("load", () => setTimeout(syncNow, 500));
 })();
