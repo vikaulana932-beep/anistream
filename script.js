@@ -55,7 +55,7 @@
   function initCloudSync() {
     if (cloudSyncInitialized) return;
     try {
-      if (window.firebase && DB.firebaseConfig && DB.firebaseConfig.apiKey && !DB.firebaseConfig.apiKey.includes("PLACEHOLDER")) {
+      if (window.firebase && typeof firebase.firestore === "function" && DB.firebaseConfig && DB.firebaseConfig.apiKey && !DB.firebaseConfig.apiKey.includes("PLACEHOLDER")) {
         if (!firebase.apps.length) {
           firebase.initializeApp(DB.firebaseConfig);
         }
@@ -532,16 +532,16 @@
     try {
       let payload = null;
       try {
-        payload = await fetchApi(`${DB.api.catalog}?limit=60&page=1`);
+        payload = await fetchApi(`${DB.api.catalog}?limit=50&page=1`);
       } catch (err) {
         console.error("Initial catalog page 1 failed:", err);
-        payload = await fetchApi(`${DB.api.catalog}?limit=60&page=1`);
+        payload = await fetchApi(`${DB.api.catalog}?limit=50&page=1`);
       }
       if (generation !== state.catalogGeneration) return;
 
       const items = unwrapItems(payload);
       if (!items.length) {
-        const payload2 = await fetchApi(`${DB.api.catalog}?limit=60&page=2`);
+        const payload2 = await fetchApi(`${DB.api.catalog}?limit=50&page=2`);
         if (generation !== state.catalogGeneration) return;
         items.push(...unwrapItems(payload2));
       }
@@ -588,7 +588,7 @@
         if (generation !== state.catalogGeneration) break;
 
         const response = await fetch(
-          `${DB.api.jikanCatalog}?page=${state.jikanPage}&limit=${JIKAN_PAGE_LIMIT}&sfw=true`
+          `https://api.jikan.moe/v4/anime?page=${state.jikanPage}&limit=${JIKAN_PAGE_LIMIT}&order_by=popularity&sort=asc`
         );
         if (response.status === 429) {
           await new Promise((resolve) => setTimeout(resolve, 2500));
@@ -953,8 +953,9 @@
     try {
       let payload = null;
       const cleanId = encodeURIComponent(String(releaseId).trim());
+      const detailApi = DB.api.detail.replace(/\/+$/, "");
       const paths = [
-        `${DB.api.detail}/${cleanId}`,
+        `${detailApi}/${cleanId}`,
         `/api/v1/anime/releases/${cleanId}`,
         `/api/v1/anime/catalog/releases/${cleanId}`
       ];
@@ -1008,7 +1009,8 @@
       if (releases.length) {
         release = releases[Math.floor(Math.random() * releases.length)];
       } else {
-        const payload = await fetchApi(`${DB.api.detail}/random`);
+        const detailApi = DB.api.detail.replace(/\/+$/, "");
+        const payload = await fetchApi(`${detailApi}/random`);
         const result = unwrapRelease(payload);
         release = Array.isArray(result) ? result[0] : result;
         if (!release || typeof release !== "object" || !itemId(release)) {
@@ -1028,6 +1030,7 @@
 
   function openWatchPage(release) {
     stopPlayerPlayback();
+    setPlayerSource("cdn");
     state.currentEpisode = null;
     state.currentEpisodeIndex = 0;
     $("#franchiseBlock").hidden = true;
@@ -1080,6 +1083,7 @@
   }
 
   function renderWatchDetails(release) {
+    configureCdnVideoHub(release);
     const originalTitle = release.name?.original || release.name?.alternative ||
       release.name?.english || release.title_english || "Оригінальну назву не вказано";
     const typeValue = String(release.type?.value || release.type || "").toUpperCase();
@@ -1114,6 +1118,92 @@
       `<button type="button" data-watch-genre="${escapeHtml(normalizeTitle(name))}">${escapeHtml(name)}</button>`
     ).join("");
     renderSimilarAnime(release);
+  }
+
+  function getCdnVideoHubTitleId(release) {
+    const externalIds = release?.external_ids || release?.externalIds || release?.ids || {};
+    const candidates = [
+      release?.malId,
+      release?.mal_id,
+      release?.myanimelist_id,
+      release?.myAnimeListId,
+      release?.mal,
+      release?.mal?.id,
+      release?.mal?.mal_id,
+      externalIds.mal,
+      externalIds.mal_id,
+      release?.shikimori,
+      release?.shiki,
+      release?.shikimoriId,
+      release?.shikimori_id,
+      release?.shikiId,
+      release?.shiki_id,
+      release?.shikimori?.id,
+      externalIds.shikimori,
+      externalIds.shikimori_id
+    ];
+
+    for (const candidate of candidates) {
+      const value = typeof candidate === "object" && candidate !== null
+        ? candidate.id ?? candidate.mal_id ?? candidate.shikimori_id
+        : candidate;
+      if (typeof value === "number" && Number.isInteger(value) && value > 0) {
+        return String(value);
+      }
+      if (typeof value === "string") {
+        const id = value.trim().match(/(?:^|\/)(\d+)\/?(?:[?#].*)?$/)?.[1];
+        if (id) return id;
+      }
+    }
+
+    return "";
+  }
+
+  function configureCdnVideoHub(release) {
+    const player = $("#myPlayer");
+    const titleId = getCdnVideoHubTitleId(release);
+    player.setAttribute("data-title-id", titleId || "4910542");
+    player.setAttribute("data-aggregator", titleId ? "mali" : "cvh");
+  }
+
+  function setPlayerSource(source) {
+    const useAniLiberty = source === "aniliberty";
+    $("#anilibertyPlayer").hidden = !useAniLiberty;
+    $("#playerSourceNote").textContent = useAniLiberty
+      ? (state.currentEpisode ? `AniLiberty · ${state.currentQuality}p` : "AniLiberty")
+      : "CDNVideoHub";
+    $$(".player-source-switch [data-player-source]").forEach((button) => {
+      button.setAttribute("aria-pressed", String(
+        button.dataset.playerSource === source
+      ));
+    });
+  }
+
+  function bindCdnVideoHubEvents() {
+    const player = document.getElementById("myPlayer");
+    [
+      "ready",
+      "init",
+      "playStart",
+      "playComplete",
+      "changeState",
+      "currentTime",
+      "episodeChange",
+      "noData",
+      "error"
+    ].forEach((eventName) => {
+      player.addEventListener(eventName, (event) => {
+        if (eventName === "noData" || eventName === "error") {
+          console.warn(`[CDNVideoHub] ${eventName}`, event.detail);
+          $("#playerSourceNote").textContent =
+            "CDNVideoHub недоступний · перемкніть на AniLiberty";
+          return;
+        }
+        if (eventName !== "currentTime") {
+          console.debug(`[CDNVideoHub] ${eventName}`, event.detail);
+        }
+      });
+    });
   }
 
   function genreNames(release) {
@@ -1171,6 +1261,10 @@
     state.lastHistorySaveAt = 0;
     state.currentEpisodeIndex = index;
         state.currentEpisode = episode;
+    $("#myPlayer").setAttribute(
+      "episode",
+      String(Number(episode.ordinal) || index + 1)
+    );
     $("#currentEpisodeTitle").textContent =
       `Серія ${episode.ordinal || index + 1}${episode.name ? ` · ${episode.name}` : ""}`;
     renderEpisodeGrid(episodes);
@@ -1223,7 +1317,9 @@
     if (!source) {
       $("#videoPlaceholder").classList.remove("hidden");
       $("#videoPlaceholder").querySelector("p").textContent = "Потік серії недоступний.";
-      $("#playerSourceNote").textContent = "AniLiberty · Потік недоступний";
+      if (!$("#anilibertyPlayer").hidden) {
+        $("#playerSourceNote").textContent = "AniLiberty · Потік недоступний";
+      }
       return;
     }
 
@@ -1252,7 +1348,9 @@
 
     $("#videoPlaceholder").classList.remove("hidden");
     $("#videoPlaceholder").querySelector("p").textContent = "Завантажуємо відео...";
-    $("#playerSourceNote").textContent = `AniLiberty · ${state.currentQuality}p`;
+    if (!$("#anilibertyPlayer").hidden) {
+      $("#playerSourceNote").textContent = `AniLiberty · ${state.currentQuality}p`;
+    }
     video.onloadeddata = () => $("#videoPlaceholder").classList.add("hidden");
     video.onerror = () => {
       $("#videoPlaceholder").classList.remove("hidden");
@@ -2361,6 +2459,9 @@
       if (card) openPlayer(card.dataset.animeId);
     });
     $("#backToCatalog").addEventListener("click", closeWatchPage);
+    $$(".player-source-switch [data-player-source]").forEach((button) => {
+      button.addEventListener("click", () => setPlayerSource(button.dataset.playerSource));
+    });
     $("#franchiseList").addEventListener("click", (event) => {
       const button = event.target.closest("[data-franchise-id]");
       if (button?.dataset.franchiseId) openPlayer(button.dataset.franchiseId);
@@ -2693,6 +2794,7 @@
     })();
   }
 
+  bindCdnVideoHubEvents();
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", init);
   } else {
