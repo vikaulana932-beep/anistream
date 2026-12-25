@@ -758,18 +758,18 @@
   }
 
   function animeCardMarkup(item) {
+    const fullTitle = titleOf(item);
+    const titleCharacters = Array.from(fullTitle);
+    const cardTitle = titleCharacters.length > 32
+      ? `${titleCharacters.slice(0, 29).join("")}...`
+      : fullTitle;
     const rating = item.rating?.average ?? item.mal?.rating;
-    const type = item.type?.description || item.type?.value || item.type || "Тайтл";
     return `
-      <article class="anime-card" data-anime-id="${escapeHtml(itemId(item))}" data-anime-title="${escapeHtml(normalizeTitle(titleOf(item)))}" tabindex="0">
+      <article class="anime-card" title="${escapeHtml(fullTitle)}" data-anime-id="${escapeHtml(itemId(item))}" data-anime-title="${escapeHtml(normalizeTitle(fullTitle))}" tabindex="0">
         <div class="poster-wrap">
-          <img src="${escapeHtml(posterUrl(item))}" alt="${escapeHtml(titleOf(item))}" loading="lazy">
+          <img src="${escapeHtml(posterUrl(item))}" alt="${escapeHtml(fullTitle)}" loading="lazy">
           ${rating ? `<span class="card-rating">★ ${escapeHtml(Number(rating).toFixed(rating >= 10 ? 0 : 1))}</span>` : ""}
-          <span class="status-label ${item.is_ongoing ? "" : "finished"}">${item.is_ongoing ? "Онгоїнг" : "Завершено"}</span>
-        </div>
-        <div class="card-body">
-          <h3 class="card-title">${escapeHtml(titleOf(item))}</h3>
-          <div class="card-meta"><span>${escapeHtml(type)}</span><span>${escapeHtml(item.year || "")}</span></div>
+          <h3 class="card-title">${escapeHtml(cardTitle)}</h3>
         </div>
       </article>`;
   }
@@ -1168,6 +1168,8 @@
 
   function setPlayerSource(source) {
     const useAniLiberty = source === "aniliberty";
+    $(".watch-player-section").dataset.playerSource = source;
+    $("#cdnVideoHubPlayer").hidden = useAniLiberty;
     $("#anilibertyPlayer").hidden = !useAniLiberty;
     $("#playerSourceNote").textContent = useAniLiberty
       ? (state.currentEpisode ? `AniLiberty · ${state.currentQuality}p` : "AniLiberty")
@@ -2494,11 +2496,6 @@
     });
     $("#voiceSelect").addEventListener("change", (event) => {
       if (state.hls) state.hls.audioTrack = Number(event.target.value);
-    });
-    $("#fullscreenButton").addEventListener("click", async () => {
-      const videoWrap = $("#videoWrap");
-      if (document.fullscreenElement) await document.exitFullscreen();
-      else if (videoWrap.requestFullscreen) await videoWrap.requestFullscreen();
     });
     $("#watchCollections").addEventListener("click", (event) => {
       const button = event.target.closest("[data-collection]");

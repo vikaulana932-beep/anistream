@@ -149,46 +149,49 @@
           <div class="franchise-list" id="franchiseList"></div>
         </div>
 
-        <section class="watch-player-section" aria-label="Відеоплеєр">
-          <div class="watch-player-heading">
-            <h2 id="currentEpisodeTitle">Оберіть серію</h2>
-            <span id="playerSourceNote"></span>
+        <section class="watch-player-section" data-player-source="cdn" aria-label="Відеоплеєр">
+          <div class="player-toolbar">
+            <div class="watch-player-heading">
+              <h2 id="currentEpisodeTitle">Оберіть серію</h2>
+              <span id="playerSourceNote"></span>
+            </div>
+            <div class="player-source-switch" role="group" aria-label="Джерело відео">
+              <button type="button" data-player-source="cdn" aria-pressed="true">CDNVideoHub</button>
+              <button type="button" data-player-source="aniliberty" aria-pressed="false">AniLiberty</button>
+            </div>
+            <label id="voiceControl" class="player-voice-control" hidden>Озвучка
+              <select id="voiceSelect" aria-label="Вибрати озвучку"></select>
+            </label>
           </div>
           <div class="player">
-            <video-player
-              id="myPlayer"
-              data-title-id="4910542"
-              data-publisher-id="10854"
-              ident="player_1"
-              data-aggregator="cvh"
-              is-show-voice-only="false"
-              is-show-banner="true"
-              season="1"
-              episode="1"
-              disable-licensed="false"
-            ></video-player>
-          </div>
-          <div class="player-source-switch" role="group" aria-label="Джерело відео">
-            <button type="button" data-player-source="cdn" aria-pressed="true">CDNVideoHub</button>
-            <button type="button" data-player-source="aniliberty" aria-pressed="false">AniLiberty</button>
-          </div>
-          <div id="anilibertyPlayer" hidden>
-            <div class="video-wrap" id="videoWrap">
-              <video id="playerVideo" controls playsinline preload="metadata"></video>
-              <div class="video-placeholder" id="videoPlaceholder">
-                <span>▶</span><p>Оберіть серію нижче, щоб почати перегляд</p>
+            <div class="player-source-frame" id="cdnVideoHubPlayer">
+              <video-player
+                id="myPlayer"
+                data-title-id="4910542"
+                data-publisher-id="10854"
+                ident="player_1"
+                data-aggregator="cvh"
+                is-show-voice-only="false"
+                is-show-banner="true"
+                season="1"
+                episode="1"
+                disable-licensed="false"
+              ></video-player>
+            </div>
+            <div class="player-source-frame" id="anilibertyPlayer" hidden>
+              <div class="video-wrap" id="videoWrap">
+                <video id="playerVideo" controls playsinline preload="metadata"></video>
+                <div class="video-placeholder" id="videoPlaceholder">
+                  <span>▶</span><p>Оберіть серію нижче, щоб почати перегляд</p>
+                </div>
               </div>
             </div>
-            <div class="player-controls">
-              <label id="voiceControl" hidden>Озвучка
-                <select id="voiceSelect" aria-label="Вибрати озвучку"></select>
-              </label>
-              <div class="quality-switch" id="qualitySwitch" aria-label="Якість відео">
-                <button type="button" data-quality="1080">1080p</button>
-                <button class="active" type="button" data-quality="720">720p</button>
-                <button type="button" data-quality="480">480p</button>
-              </div>
-              <button class="fullscreen-button" id="fullscreenButton" type="button">На весь екран</button>
+          </div>
+          <div class="player-controls">
+            <div class="quality-switch" id="qualitySwitch" aria-label="Якість відео">
+              <button type="button" data-quality="1080">1080p</button>
+              <button class="active" type="button" data-quality="720">720p</button>
+              <button type="button" data-quality="480">480p</button>
             </div>
           </div>
         </section>
