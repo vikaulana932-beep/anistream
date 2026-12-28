@@ -10,8 +10,6 @@
   const BACKGROUND_DELAY_MS = 350;
   const JIKAN_PAGE_LIMIT = 25;
   const JIKAN_DELAY_MS = 850;
-  const SHIKIMORI_GRAPHQL_URL = "https://shikimori.io/api/graphql";
-  const JIKAN_API_URL = "https://api.jikan.moe/v4";
 
   const state = {
     catalog: [],
@@ -22,7 +20,6 @@
     catalogLoading: false,
     catalogHasMore: true,
     catalogGeneration: 0,
-    catalogSource: "shikimori",
     jikanPage: 1,
     jikanLoading: false,
     jikanHasMore: true,
@@ -51,7 +48,6 @@
 
   const $ = (selector) => document.querySelector(selector);
   const $$ = (selector) => [...document.querySelectorAll(selector)];
-  const boundCdnVideoHubPlayers = new WeakSet();
 
   // Cloud Sync via Firebase Firestore with localStorage fallback
   let cloudDb = null;
@@ -340,10 +336,7 @@
       const existing = result[matchIndex];
       const existingTime = existing?.fresh_at ? Date.parse(existing.fresh_at) : 0;
       const incomingTime = item?.fresh_at ? Date.parse(item.fresh_at) : 0;
-      if (item._source === "shikimori" ||
-          (existing?._source !== "shikimori" && incomingTime >= existingTime)) {
-        result[matchIndex] = item;
-      }
+      if (incomingTime >= existingTime) result[matchIndex] = item;
       const merged = result[matchIndex];
       const mergedId = itemId(merged);
       if (mergedId) ids.set(mergedId, matchIndex);
@@ -384,105 +377,6 @@
     };
   }
 
-  function mapShikimoriAnime(anime) {
-    const id = Number(anime.id);
-    const posterPath = anime.poster?.originalUrl || "";
-    const poster = posterPath.startsWith("//")
-      ? `https:${posterPath}`
-      : posterPath.startsWith("/")
-        ? `https://shikimori.io${posterPath}`
-        : posterPath;
-    const title = anime.russian || anime.name || "Без назви";
-    const description = String(anime.description || "").replace(/\[[^\]]*]/g, "").trim();
-
-    return {
-      id,
-      mal_id: id,
-      malId: id,
-      shikimoriId: id,
-      _source: "shikimori",
-      title,
-      originalTitle: anime.name || "",
-      title_english: anime.name || "",
-      name: {
-        main: title,
-        english: anime.name || "",
-        original: anime.name || "",
-        alternative: anime.russian || ""
-      },
-      poster: { preview: poster, original: poster },
-      customPoster: poster,
-      score: anime.score,
-      rating: { average: anime.score },
-      year: anime.airedOn?.year,
-      type: anime.kind || "TV",
-      episodes_total: anime.episodes,
-      status: anime.status,
-      is_ongoing: /ONGOING|AIRING/i.test(String(anime.status || "")),
-      description,
-      genres: []
-    };
-  }
-
-  async function fetchShikimoriAnimePage({ page = 1, search = "" } = {}) {
-    const searchClause = search
-      ? ", search: $search"
-      : "";
-    const query = search
-      ? `query ($search: String!) {
-          animes(limit: 50, order: popularity, page: ${page}${searchClause}) {
-            id name russian score kind episodes status airedOn { year }
-            poster { originalUrl } description
-          }
-        }`
-      : `query {
-          animes(limit: 50, order: popularity, page: ${page}) {
-            id name russian score kind episodes status airedOn { year }
-            poster { originalUrl } description
-          }
-        }`;
-    const response = await fetch(SHIKIMORI_GRAPHQL_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json"
-      },
-      body: JSON.stringify({
-        query,
-        ...(search ? { variables: { search } } : {})
-      })
-    });
-    if (!response.ok) {
-      throw new Error(`Shikimori GraphQL returned ${response.status}`);
-    }
-
-    const payload = await response.json();
-    if (payload.errors?.length) {
-      throw new Error(`Shikimori GraphQL error: ${payload.errors[0].message}`);
-    }
-    if (!Array.isArray(payload.data?.animes)) {
-      throw new Error("Shikimori GraphQL returned no anime list");
-    }
-    return payload.data.animes.map(mapShikimoriAnime);
-  }
-
-  async function fetchJikanAnimePage(page = 1) {
-    let response;
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      response = await fetch(
-        `${JIKAN_API_URL}/anime?page=${page}&limit=${JIKAN_PAGE_LIMIT}&order_by=popularity&sort=asc`
-      );
-      if (response.status !== 429 || attempt === 2) break;
-      await new Promise((resolve) => setTimeout(resolve, 1500 * (attempt + 1)));
-    }
-    if (!response.ok) throw new Error(`Jikan returned ${response.status}`);
-    const payload = await response.json();
-    return {
-      items: (payload.data || []).map(mapJikanAnime),
-      pagination: payload.pagination || {}
-    };
-  }
-
   function posterUrl(item) {
     if (item?.customPoster) return item.customPoster;
     const poster = item?.poster?.preview ||
@@ -513,34 +407,6 @@
     }
     console.error("All mirrors failed for path:", path, lastError);
     throw lastError || new Error("AniLiberty API недоступне");
-  }
-
-  async function findAniLibertyAnime(anime) {
-    const searchTitles = [...new Set([
-      titleOf(anime),
-      anime.originalTitle,
-      anime.name?.original,
-      anime.name?.alternative
-    ].map((title) => String(title || "").trim()).filter(Boolean))];
-
-    for (const title of searchTitles) {
-      const payload = await fetchApi(
-        `${DB.api.search}?query=${encodeURIComponent(title)}&limit=20`
-      );
-      const candidates = unwrapItems(payload);
-      const normalizedTitle = normalizeTitle(title);
-      const exactMatch = candidates.find((candidate) =>
-        titleKeys(candidate).has(normalizedTitle)
-      );
-      if (exactMatch && itemId(exactMatch)) return exactMatch;
-
-      const partialMatches = candidates.filter((candidate) =>
-        matchesQuery(candidate, title) && itemId(candidate)
-      );
-      if (partialMatches.length === 1) return partialMatches[0];
-    }
-
-    return null;
   }
 
   function unwrapItems(payload) {
@@ -575,7 +441,6 @@
       state.jikanLoading = false;
       state.jikanHasMore = true;
       state.jikanAddedCount = 0;
-      state.catalogSource = "shikimori";
       state.searchMode = false;
       state.searchQuery = "";
       state.searchItems = [];
@@ -586,49 +451,18 @@
 
     const generation = state.catalogGeneration;
     state.catalogLoading = true;
-    setCatalogMessage("Завантажуємо каталог Shikimori...");
+    setCatalogMessage("Завантажуємо каталог AniLiberty...");
 
     try {
-      let allItems = [];
-      let pagination = {};
-      if (state.catalogSource === "shikimori") {
-        try {
-          allItems = await fetchShikimoriAnimePage({ page: state.catalogPage });
-          if (!allItems.length) throw new Error("Shikimori returned an empty catalog page");
-        } catch (error) {
-          console.warn("Shikimori catalog page failed; falling back to AniLiberty:", error);
-          state.catalogSource = "aniliberty";
-          state.catalogPage = 1;
-        }
-      }
-
-      if (state.catalogSource === "aniliberty") {
-        try {
-          const payload = await fetchApi(
-            `${DB.api.catalog}?limit=${PAGE_LIMIT}&page=${state.catalogPage}`
-          );
-          allItems = unwrapItems(payload);
-          pagination = getPagination(payload);
-          if (!allItems.length) {
-            throw new Error("AniLiberty returned an empty catalog page");
-          }
-        } catch (error) {
-          console.warn("AniLiberty catalog page failed; falling back to Jikan:", error);
-          state.catalogSource = "jikan";
-          state.jikanPage = 1;
-        }
-      }
-
-      if (state.catalogSource === "jikan") {
-        const result = await fetchJikanAnimePage(state.jikanPage);
-        allItems = result.items;
-        state.jikanPage = (result.pagination.current_page || state.jikanPage) + 1;
-        state.jikanHasMore = result.pagination.has_next_page === true;
-      }
+      const payload = await fetchApi(
+        `${DB.api.catalog}?limit=${PAGE_LIMIT}&page=${state.catalogPage}`
+      );
       if (generation !== state.catalogGeneration) return;
 
+      const allItems = unwrapItems(payload);
       const items = allItems.slice(state.catalogPageOffset);
       state.catalogPageOffset = 0;
+      const pagination = getPagination(payload);
       if (Number.isFinite(pagination.total)) state.catalogTotal = pagination.total;
 
       const before = state.catalog.length;
@@ -639,22 +473,13 @@
 
       if (!items.length) {
         state.catalogHasMore = false;
-      } else if (state.catalogSource === "jikan" && !state.jikanHasMore) {
-        state.catalogHasMore = false;
-      } else if (state.catalogSource === "aniliberty" &&
-                 Number.isFinite(pagination.totalPages) &&
+      } else if (Number.isFinite(pagination.totalPages) &&
                  state.catalogPage >= pagination.totalPages) {
         state.catalogHasMore = false;
-      } else if (state.catalogSource === "aniliberty" && allItems.length < PAGE_LIMIT) {
-        state.catalogHasMore = false;
-      } else if (state.catalogSource === "shikimori" && allItems.length < PAGE_LIMIT) {
+      } else if (allItems.length < PAGE_LIMIT) {
         state.catalogHasMore = false;
       } else {
-        if (state.catalogSource === "jikan") {
-          state.catalogPage = state.jikanPage;
-        } else {
-          state.catalogPage += 1;
-        }
+        state.catalogPage += 1;
       }
 
       updateCatalogStatus();
@@ -681,7 +506,6 @@
       state.jikanLoading = false;
       state.jikanHasMore = true;
       state.jikanAddedCount = 0;
-      state.catalogSource = "shikimori";
       state.searchMode = false;
       state.searchQuery = "";
       state.searchItems = [];
@@ -707,47 +531,30 @@
     if (chatPage) chatPage.hidden = true;
 
     try {
-      let items = [];
-      let pagination = {};
+      let payload = null;
       try {
-        items = await fetchShikimoriAnimePage({ page: 1 });
-        if (!items.length) throw new Error("Shikimori returned an empty initial catalog");
-        state.catalogSource = "shikimori";
-      } catch (shikimoriError) {
-        console.warn("Shikimori initial catalog failed; falling back to AniLiberty:", shikimoriError);
-        state.catalogSource = "aniliberty";
-        try {
-          const payload = await fetchApi(`${DB.api.catalog}?limit=${PAGE_LIMIT}&page=1`);
-          items = unwrapItems(payload);
-          pagination = getPagination(payload);
-        } catch (aniLibertyError) {
-          console.warn("AniLiberty initial catalog failed; falling back to Jikan:", aniLibertyError);
-          state.catalogSource = "jikan";
-        }
-        if (state.catalogSource === "aniliberty" && !items.length) {
-          console.warn("AniLiberty returned an empty initial catalog; falling back to Jikan.");
-          state.catalogSource = "jikan";
-        }
-        if (state.catalogSource === "jikan") {
-          const result = await fetchJikanAnimePage(1);
-          items = result.items;
-          state.jikanPage = (result.pagination.current_page || 1) + 1;
-          state.jikanHasMore = result.pagination.has_next_page === true;
-        }
+        payload = await fetchApi(`${DB.api.catalog}?limit=50&page=1`);
+      } catch (err) {
+        console.error("Initial catalog page 1 failed:", err);
+        payload = await fetchApi(`${DB.api.catalog}?limit=50&page=1`);
       }
       if (generation !== state.catalogGeneration) return;
 
+      const items = unwrapItems(payload);
+      if (!items.length) {
+        const payload2 = await fetchApi(`${DB.api.catalog}?limit=50&page=2`);
+        if (generation !== state.catalogGeneration) return;
+        items.push(...unwrapItems(payload2));
+      }
+
+      const pagination = getPagination(payload);
       if (Number.isFinite(pagination.total)) state.catalogTotal = pagination.total;
 
       state.catalog = dedupeAnime([...state.catalog, ...items]);
-      state.catalogPage = state.catalogSource === "jikan" ? state.jikanPage : 2;
+      state.catalogPage = 2;
       state.catalogPageOffset = 0;
       state.catalogPagesLoaded = 1;
-      state.catalogHasMore = state.catalogSource === "jikan"
-        ? state.jikanHasMore
-        : state.catalogSource === "shikimori"
-          ? items.length >= PAGE_LIMIT
-          : true;
+      state.catalogHasMore = true;
       fillGenreFilter(state.catalog);
       renderCatalog(state.catalog);
       updateCatalogStatus();
@@ -769,9 +576,6 @@
       if (generation !== state.catalogGeneration) break;
       await loadCatalogPage(false);
     }
-    if (generation === state.catalogGeneration && state.catalogSource === "aniliberty") {
-      await loadJikanCatalogInBackground();
-    }
   }
 
   async function loadJikanCatalogInBackground() {
@@ -785,7 +589,7 @@
         if (generation !== state.catalogGeneration) break;
 
         const response = await fetch(
-          `${JIKAN_API_URL}/anime?page=${state.jikanPage}&limit=${JIKAN_PAGE_LIMIT}&order_by=popularity&sort=asc`
+          `https://api.jikan.moe/v4/anime?page=${state.jikanPage}&limit=${JIKAN_PAGE_LIMIT}&order_by=popularity&sort=asc`
         );
         if (response.status === 429) {
           await new Promise((resolve) => setTimeout(resolve, 2500));
@@ -849,7 +653,7 @@
       state.catalog.filter((item) => matchesQuery(item, query))
     );
     applyClientFilters();
-    setCatalogMessage("Шукаємо в Shikimori, AniLiberty та Jikan...");
+    setCatalogMessage("Шукаємо по всій базі AniLiberty та Jikan...");
 
     const aniQuery = query
       .replace(/і/g, "и")
@@ -862,15 +666,14 @@
       .filter(Boolean);
 
     try {
-      const [shikimoriResults, aniResults, jikanResults] = await Promise.allSettled([
-        fetchShikimoriAnimePage({ search: query }),
+      const [aniResults, jikanResults] = await Promise.allSettled([
         Promise.all(searchQueries.map((term) =>
           fetchApi(`${DB.api.search}?query=${encodeURIComponent(term)}&limit=100`)
             .catch(() => ({ data: [] }))
         )),
         Promise.all(searchQueries.map(async (term) => {
           const response = await fetch(
-            `${JIKAN_API_URL}/anime?q=${encodeURIComponent(term)}&limit=25&sfw=true`
+            `${DB.api.jikanSearch}?q=${encodeURIComponent(term)}&limit=25&sfw=true`
           );
           if (!response.ok) throw new Error(`Jikan search returned ${response.status}`);
           return response.json();
@@ -878,9 +681,6 @@
       ]);
       if (requestId !== state.searchRequestId || !state.searchMode) return;
 
-      const shikimoriItems = shikimoriResults.status === "fulfilled"
-        ? shikimoriResults.value
-        : [];
       const aniItems = aniResults.status === "fulfilled"
         ? aniResults.value.flatMap((payload) => unwrapItems(payload))
         : [];
@@ -888,12 +688,7 @@
         ? jikanResults.value.flatMap((payload) => (payload.data || []).map(mapJikanAnime))
         : [];
 
-      state.searchItems = dedupeAnime([
-        ...shikimoriItems,
-        ...aniItems,
-        ...jikanItems,
-        ...state.searchItems
-      ]);
+      state.searchItems = dedupeAnime([...aniItems, ...jikanItems, ...state.searchItems]);
       fillGenreFilter([...state.catalog, ...state.searchItems]);
       applyClientFilters();
       setCatalogMessage(state.searchItems.length
@@ -1022,15 +817,10 @@
   function updateAdminCatalogStats(message = "") {
     $("#adminAnimeCount").textContent = state.catalog.length.toLocaleString("uk-UA");
     $("#adminPagesCount").textContent = state.catalogPagesLoaded.toLocaleString("uk-UA");
-    const sourceLabel = state.catalogSource === "shikimori"
-      ? "Shikimori"
-      : state.catalogSource === "jikan"
-        ? "Jikan"
-        : "AniLiberty";
     $("#adminCatalogStatus").textContent = message ||
       (state.catalogHasMore
-        ? `Каталог ${sourceLabel} завантажується порціями.`
-        : `Усі доступні сторінки ${sourceLabel} завантажено.`);
+        ? "Каталог AniLiberty завантажується порціями."
+        : "Усі доступні сторінки AniLiberty завантажено.");
   }
 
   function franchiseBaseTitle(release) {
@@ -1152,46 +942,32 @@
             state.currentAnime = selected;
     openWatchPage(selected);
 
-    if (selected._source === "jikan") {
-      const trailerUrl = selected.trailer?.embed_url || selected.trailer?.url;
-      const searchUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(titleOf(selected) + " anime trailer")}`;
-      $("#episodeGrid").innerHTML = '<p class="episode-empty">Прямі серії AniLiberty для цього тайтлу недоступні.</p>';
-      $("#videoPlaceholder").innerHTML = trailerUrl
-        ? `<a class="trailer-fallback-link" href="${escapeHtml(trailerUrl)}" target="_blank" rel="noopener noreferrer">▶ Відкрити трейлер</a>`
-        : `<a class="trailer-fallback-link" href="${escapeHtml(searchUrl)}" target="_blank" rel="noopener noreferrer">▶ Знайти трейлер / озвучку</a>`;
-      $("#videoPlaceholder").classList.remove("hidden");
-      $("#videoPlaceholder").style.pointerEvents = "auto";
-      $("#playerSourceNote").textContent = "Jikan · Немає прямого релізу AniLiberty";
-      $("#watchDescription").textContent = selected.description || "Опис завантажено з Jikan.";
-      updateWatchDescriptionToggle();
-      return;
-    }
-
-    let detailId = String(releaseId);
-    if (selected._source === "shikimori") {
-      try {
-        const aniLibertyMatch = await findAniLibertyAnime(selected);
-        if (requestId !== state.watchRequestId) return;
-        if (!aniLibertyMatch) {
-          $("#playerSourceNote").textContent = "AniLiberty · реліз не знайдено";
-          $("#videoPlaceholder").querySelector("p").textContent =
-            "AniLiberty не знайшла цей тайтл. CDNVideoHub залишається доступним.";
+    try {
+      let aniLibertyId = String(releaseId);
+      if (selected._source === "jikan") {
+        const searchPayload = await fetchApi(
+          `${DB.api.search}?query=${encodeURIComponent(titleOf(selected))}&limit=100`
+        );
+        const candidates = unwrapItems(searchPayload).filter((item) => itemId(item));
+        const selectedTitles = new Set(titleKeys(selected));
+        const match = candidates.find((candidate) =>
+          titleKeys(candidate).some((title) => selectedTitles.has(title))
+        ) || candidates.find((candidate) =>
+          matchesQuery(candidate, titleOf(selected))
+        );
+        if (!match) {
+          $("#episodeGrid").innerHTML =
+            '<p class="episode-empty">AniLiberty не знайшла серії для цього аніме.</p>';
+          $("#watchDescription").textContent =
+            selected.description || "Опис для цього тайтлу ще не додано.";
+          saveHistory(selected);
           return;
         }
-        detailId = itemId(aniLibertyMatch);
-      } catch (error) {
-        if (requestId !== state.watchRequestId) return;
-        console.warn("AniLiberty title lookup failed for Shikimori anime:", error);
-        $("#playerSourceNote").textContent = "AniLiberty · недоступно";
-        $("#videoPlaceholder").querySelector("p").textContent =
-          "AniLiberty тимчасово недоступна. CDNVideoHub залишається доступним.";
-        return;
+        aniLibertyId = itemId(match);
       }
-    }
 
-    try {
       let payload = null;
-      const cleanId = encodeURIComponent(detailId.trim());
+      const cleanId = encodeURIComponent(aniLibertyId.trim());
       const detailApi = DB.api.detail.replace(/\/+$/, "");
       const paths = [
         `${detailApi}/${cleanId}`,
@@ -1209,17 +985,9 @@
       }
 
       if (requestId !== state.watchRequestId) return;
-      const apiRelease = unwrapRelease(payload);
-      const release = selected._source === "shikimori"
-        ? {
-            ...apiRelease,
-            ...selected,
-            episodes: apiRelease.episodes || selected.episodes || [],
-            episodes_total: apiRelease.episodes_total ?? selected.episodes_total
-          }
-        : apiRelease;
+      const release = unwrapRelease(payload);
       state.currentAnime = release;
-      loadFranchiseParts(detailId, release);
+      loadFranchiseParts(aniLibertyId, release);
       renderWatchDetails(release);
       renderWatchCollections();
       renderAnimeComments();
@@ -1235,15 +1003,6 @@
       }
     } catch (error) {
       if (requestId !== state.watchRequestId) return;
-      if (selected._source === "shikimori") {
-        console.warn("AniLiberty episode details unavailable for Shikimori anime:", error);
-        $("#playerSourceNote").textContent = "AniLiberty · недоступно";
-        $("#episodeGrid").innerHTML =
-          '<p class="episode-empty">Серії AniLiberty для цього тайтлу тимчасово недоступні.</p>';
-        $("#videoPlaceholder").querySelector("p").textContent =
-          "AniLiberty тимчасово недоступна. CDNVideoHub залишається доступним.";
-        return;
-      }
       $("#watchDescription").textContent = "Не вдалося завантажити повний опис.";
       updateWatchDescriptionToggle();
       $("#episodeGrid").innerHTML = '<p class="episode-empty">Не вдалося завантажити серії.</p>';
@@ -1287,8 +1046,6 @@
 
   function openWatchPage(release) {
     stopPlayerPlayback();
-    $("#cdnVideoHubPlayer").innerHTML = "";
-    setPlayerSource("cdn");
     state.currentEpisode = null;
     state.currentEpisodeIndex = 0;
     $("#franchiseBlock").hidden = true;
@@ -1354,7 +1111,6 @@
   }
 
   function renderWatchDetails(release) {
-    configureCdnVideoHub(release);
     const originalTitle = release.name?.original || release.name?.alternative ||
       release.name?.english || release.title_english || "Оригінальну назву не вказано";
     const typeValue = String(release.type?.value || release.type || "").toUpperCase();
@@ -1392,120 +1148,6 @@
     ).join("");
     renderWatchSiteStats();
     renderSimilarAnime(release);
-  }
-
-  function getCdnVideoHubTitleId(release) {
-    const externalIds = release?.external_ids || release?.externalIds || release?.ids || {};
-    const candidates = [
-      release?.shikimoriId,
-      release?.shikimori_id,
-      release?.malId,
-      release?.mal_id,
-      release?.myanimelist_id,
-      release?.myAnimeListId,
-      release?.mal,
-      release?.mal?.id,
-      release?.mal?.mal_id,
-      externalIds.mal,
-      externalIds.mal_id,
-      release?.shikimori,
-      release?.shiki,
-      release?.shikimoriId,
-      release?.shikimori_id,
-      release?.shikiId,
-      release?.shiki_id,
-      release?.shikimori?.id,
-      externalIds.shikimori,
-      externalIds.shikimori_id
-    ];
-
-    for (const candidate of candidates) {
-      const value = typeof candidate === "object" && candidate !== null
-        ? candidate.id ?? candidate.mal_id ?? candidate.shikimori_id
-        : candidate;
-      if (typeof value === "number" && Number.isInteger(value) && value > 0) {
-        return String(value);
-      }
-      if (typeof value === "string") {
-        const id = value.trim().match(/(?:^|\/)(\d+)\/?(?:[?#].*)?$/)?.[1];
-        if (id) return id;
-      }
-    }
-
-    return "";
-  }
-
-  function configureCdnVideoHub(release) {
-    const titleId = getCdnVideoHubTitleId(release);
-    const resolvedTitleId = titleId || "4910542";
-    const aggregator = titleId ? "mali" : "cvh";
-    const container = $("#cdnVideoHubPlayer");
-    const currentPlayer = container.querySelector("video-player");
-    if (currentPlayer &&
-        currentPlayer.getAttribute("data-title-id") === resolvedTitleId &&
-        currentPlayer.getAttribute("data-publisher-id") === "10854" &&
-        currentPlayer.getAttribute("data-aggregator") === aggregator) {
-      bindCdnVideoHubEvents(currentPlayer);
-      return;
-    }
-
-    container.innerHTML = "";
-    const player = document.createElement("video-player");
-    player.id = "myPlayer";
-    player.setAttribute("data-publisher-id", "10854");
-    player.setAttribute("data-title-id", resolvedTitleId);
-    player.setAttribute("data-aggregator", aggregator);
-    player.setAttribute("ident", "player_1");
-    player.setAttribute("is-show-voice-only", "false");
-    player.setAttribute("is-show-banner", "true");
-    player.setAttribute("season", "1");
-    player.setAttribute("episode", "1");
-    player.setAttribute("disable-licensed", "false");
-    container.appendChild(player);
-    bindCdnVideoHubEvents(player);
-  }
-
-  function setPlayerSource(source) {
-    const useAniLiberty = source === "aniliberty";
-    $(".watch-player-section").dataset.playerSource = source;
-    $("#cdnVideoHubPlayer").hidden = useAniLiberty;
-    $("#anilibertyPlayer").hidden = !useAniLiberty;
-    $("#playerSourceNote").textContent = useAniLiberty
-      ? (state.currentEpisode ? `AniLiberty · ${state.currentQuality}p` : "AniLiberty")
-      : "CDNVideoHub";
-    $$(".player-source-switch [data-player-source]").forEach((button) => {
-      button.setAttribute("aria-pressed", String(
-        button.dataset.playerSource === source
-      ));
-    });
-  }
-
-  function bindCdnVideoHubEvents(player = document.getElementById("myPlayer")) {
-    if (!player || boundCdnVideoHubPlayers.has(player)) return;
-    boundCdnVideoHubPlayers.add(player);
-    [
-      "ready",
-      "init",
-      "playStart",
-      "playComplete",
-      "changeState",
-      "currentTime",
-      "episodeChange",
-      "noData",
-      "error"
-    ].forEach((eventName) => {
-      player.addEventListener(eventName, (event) => {
-        if (eventName === "noData" || eventName === "error") {
-          console.warn(`[CDNVideoHub] ${eventName}`, event.detail);
-          $("#playerSourceNote").textContent =
-            "CDNVideoHub недоступний · перемкніть на AniLiberty";
-          return;
-        }
-        if (eventName !== "currentTime") {
-          console.debug(`[CDNVideoHub] ${eventName}`, event.detail);
-        }
-      });
-    });
   }
 
   function genreNames(release) {
@@ -1587,10 +1229,6 @@
     state.lastHistorySaveAt = 0;
     state.currentEpisodeIndex = index;
         state.currentEpisode = episode;
-    $("#myPlayer").setAttribute(
-      "episode",
-      String(Number(episode.ordinal) || index + 1)
-    );
     $("#currentEpisodeTitle").textContent =
       `Серія ${episode.ordinal || index + 1}${episode.name ? ` · ${episode.name}` : ""}`;
     renderEpisodeGrid(episodes);
@@ -2760,6 +2398,7 @@
     try {
       await loadInitialSixty(true);
       await loadFullCatalogInBackground();
+      await loadJikanCatalogInBackground();
     } finally {
       button.disabled = false;
       button.textContent = "Оновити базу релізів";
@@ -2845,9 +2484,6 @@
       if (event.key !== "Enter") return;
       const card = event.target.closest(".anime-card");
       if (card) openPlayer(card.dataset.animeId);
-    });
-    $$(".player-source-switch [data-player-source]").forEach((button) => {
-      button.addEventListener("click", () => setPlayerSource(button.dataset.playerSource));
     });
     $("#franchiseList").addEventListener("click", (event) => {
       const button = event.target.closest("[data-franchise-id]");
@@ -3127,6 +2763,7 @@
     }
     loadInitialSixty().finally(() => {
       loadFullCatalogInBackground();
+      loadJikanCatalogInBackground();
     });
     // Живе оновлення та синхронне видалення історії на всіх пристроях
     (function startLiveHistory() {
@@ -3168,7 +2805,6 @@
     })();
   }
 
-  bindCdnVideoHubEvents();
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", init);
   } else {
