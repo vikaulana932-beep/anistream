@@ -808,6 +808,7 @@
   function updateCatalogStatus() {
     if (!$("#watchPage").hidden && state.currentAnime) {
       renderSimilarAnime(state.currentAnime);
+      renderWatchSiteStats();
     }
     updateAdminCatalogStats();
   }
@@ -1044,6 +1045,7 @@
     $("#adminPage")?.setAttribute("hidden", "true");
     $("#settingsPage")?.setAttribute("hidden", "true");
     $("#watchPage")?.removeAttribute("hidden");
+    $(".page-shell")?.classList.add("watch-page-active");
     $("#episodeGrid").innerHTML = '<p class="episode-empty">Завантажуємо список серій...</p>';
     $("#currentEpisodeTitle").textContent = "Оберіть серію";
     $("#watchDescription").textContent = "Завантажуємо повний опис...";
@@ -1060,6 +1062,7 @@
     $("#franchiseBlock").hidden = true;
     $("#franchiseList").innerHTML = "";
     $("#watchPage")?.setAttribute("hidden", "true");
+    $(".page-shell")?.classList.remove("watch-page-active");
     const returnToHistory = state.watchReturnPage === "history";
     const returnToAdmin = state.watchReturnPage === "admin";
     const returnToSettings = state.watchReturnPage === "settings";
@@ -1109,7 +1112,8 @@
     $("#watchOriginal").textContent = originalTitle;
     $("#watchYear").textContent = `Рік: ${release.year || "—"}`;
     $("#watchType").textContent = `Тип: ${type}`;
-    $("#watchStatus").textContent = `Статус: ${isOngoing ? "Онґоїнг" : "Вийшов"}`;
+    const status = isOngoing ? "Онґоїнг" : "Вийшов";
+    $("#watchStatus").textContent = `Статус: ${status}`;
     $("#watchStatus").classList.toggle("watch-status-ongoing", isOngoing);
     $("#watchEpisodeCount").textContent = `Серій: ${episodeCount}`;
     $("#watchRating").textContent = rating ? `★ ${Number(rating).toFixed(1)}` : "★ —";
@@ -1117,6 +1121,7 @@
     $("#watchGenres").innerHTML = genreNames(release).map((name) =>
       `<button type="button" data-watch-genre="${escapeHtml(normalizeTitle(name))}">${escapeHtml(name)}</button>`
     ).join("");
+    renderWatchSiteStats();
     renderSimilarAnime(release);
   }
 
@@ -1216,10 +1221,35 @@
       .map((name) => name.trim()))];
   }
 
+  function renderWatchSiteStats() {
+    const users = getUsers();
+    const commentsByAnime = readStorage(DB.storage.animeComments, {});
+    const comments = Object.values(
+      commentsByAnime && typeof commentsByAnime === "object" ? commentsByAnime : {}
+    ).reduce((total, animeComments) =>
+      total + (Array.isArray(animeComments) ? animeComments.length : 0), 0);
+    const presence = readStorage("anistream_presence", {});
+    const now = Date.now();
+    const activeTabs = Object.values(
+      presence && typeof presence === "object" ? presence : {}
+    ).filter((timestamp) => {
+      const lastSeen = Number(timestamp);
+      return Number.isFinite(lastSeen) && lastSeen <= now && now - lastSeen < 30000;
+    }).length;
+
+    $("#watchSiteAccounts").textContent =
+      (Array.isArray(users) ? users.length : 0).toLocaleString("uk-UA");
+    $("#watchSiteAnime").textContent = state.catalog.length.toLocaleString("uk-UA");
+    $("#watchSiteNewEpisodes").textContent = "4";
+    $("#watchSiteComments").textContent = comments.toLocaleString("uk-UA");
+    const activeTabCount = Math.max(1, activeTabs).toLocaleString("uk-UA");
+    $("#watchSiteTabs").textContent = activeTabCount;
+    $("#watchSiteOnline").textContent = activeTabCount;
+  }
+
   function renderSimilarAnime(release) {
     const section = $("#similarAnimeSection");
     const grid = $("#similarAnimeGrid");
-    const count = $("#similarAnimeCount");
     const currentGenres = new Set(genreNames(release).map(normalizeTitle));
     const currentId = itemId(release);
     const similar = state.catalog
@@ -1230,10 +1260,9 @@
       })
       .filter((entry) => entry.sharedGenres.length)
       .sort((left, right) => right.sharedGenres.length - left.sharedGenres.length)
-      .slice(0, 6);
+      .slice(0, 5);
 
     section.hidden = similar.length === 0;
-    count.textContent = similar.length ? `${similar.length} тайтлів` : "";
     grid.innerHTML = similar.map(({ item, sharedGenres }) => `
       <button class="similar-anime-card" type="button" data-similar-anime-id="${escapeHtml(itemId(item))}">
         <img src="${escapeHtml(posterUrl(item))}" alt="" loading="lazy">
@@ -1718,6 +1747,7 @@
         <header><strong>${escapeHtml(comment.author)}</strong><time>${new Date(comment.time).toLocaleString("uk-UA")}</time></header>
         <p>${escapeHtml(comment.text)}</p>
       </article>`).join("") || '<p class="empty-comments">Поки немає відгуків. Поділіться враженнями першими.</p>';
+    renderWatchSiteStats();
   }
 
   function postAnimeComment(event) {
@@ -1788,6 +1818,7 @@
     $("#chatPage")?.setAttribute("hidden", "true");
     $("#adminPage")?.setAttribute("hidden", "true");
     $("#settingsPage")?.setAttribute("hidden", "true");
+    $("#communityPage")?.setAttribute("hidden", "true");
     $("#homeCatalogView")?.removeAttribute("hidden");
     resetCatalogFilters();
     state.ongoingOnly = page === "ongoing";
@@ -1796,6 +1827,9 @@
     applyClientFilters();
     syncHistoryArrows();
     setTimeout(syncHistoryArrows, 350);
+    if (page === "home") {
+      window.scrollTo({ top: 0, behavior: "instant" });
+    }
   }
 
   function getUserHistory() {
@@ -2196,7 +2230,10 @@
   });
 
   updatePresence();
-  setInterval(updatePresence, 10000);
+  setInterval(() => {
+    updatePresence();
+    renderWatchSiteStats();
+  }, 10000);
 
   function updateAdminStatsCounters() {
     try {
@@ -2460,7 +2497,6 @@
       const card = event.target.closest(".anime-card");
       if (card) openPlayer(card.dataset.animeId);
     });
-    $("#backToCatalog").addEventListener("click", closeWatchPage);
     $$(".player-source-switch [data-player-source]").forEach((button) => {
       button.addEventListener("click", () => setPlayerSource(button.dataset.playerSource));
     });

@@ -900,8 +900,60 @@ body.dark-theme .password-toggle-btn:hover {
 .secondary-button { border: 1px solid var(--line); background: var(--surface); }
 .developer-hint { margin: 17px 0 0; color: #999da4; font-size: 10px; }
 
-/* Внутрішня сторінка перегляду займає лише колонку каталогу. */
-.watch-page { display: grid; gap: 20px; }
+/* Внутрішня сторінка перегляду: основна колонка та бічна панель. */
+.page-shell.watch-page-active { margin-top: 0; }
+.watch-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 290px;
+  align-items: start;
+  gap: 12px;
+  margin-top: 0;
+  padding-top: 6px;
+}
+.page-shell:has(.watch-page:not([hidden])),
+.catalog-column:has(.watch-page:not([hidden])),
+.watch-page:not([hidden]) {
+  width: 100% !important;
+  max-width: 100% !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+  margin-top: 0 !important;
+  box-sizing: border-box !important;
+}
+.page-shell:has(.watch-page:not([hidden])) {
+  padding-top: 20px !important;
+  padding-left: 10px !important;
+  padding-right: 18px !important;
+}
+.catalog-column:has(.watch-page:not([hidden])),
+.watch-page:not([hidden]) {
+  padding-top: 0 !important;
+}
+@media (min-width: 1024px) {
+  .watch-page:not([hidden]) {
+    grid-template-columns: minmax(0, 1fr) 240px !important;
+    gap: 14px !important;
+  }
+  .watch-sidebar { width: 240px !important; }
+}
+.watch-main-column {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 12px;
+}
+.watch-sidebar { display: block; min-width: 0; }
+.watch-robot-banner {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  border-radius: 14px;
+  margin-bottom: 14px;
+}
 .back-to-catalog {
   justify-self: start;
   min-height: 38px;
@@ -915,10 +967,10 @@ body.dark-theme .password-toggle-btn:hover {
 .back-to-catalog:hover { border-color: var(--brand); color: var(--brand); }
 .watch-overview {
   display: grid;
-  grid-template-columns: minmax(210px, 260px) minmax(0, 1fr);
+  grid-template-columns: minmax(220px, 240px) minmax(0, 1fr);
   align-items: start;
-  gap: clamp(22px, 4vw, 46px);
-  padding: clamp(20px, 3vw, 34px);
+  gap: 20px;
+  padding: 20px;
   border: 1px solid var(--line);
   border-radius: 14px;
   background: var(--surface);
@@ -926,7 +978,7 @@ body.dark-theme .password-toggle-btn:hover {
 }
 .watch-poster-wrap {
   position: relative;
-  width: 100%;
+  width: min(100%, 240px);
   overflow: hidden;
   border-radius: 12px;
   background: var(--surface-soft);
@@ -1021,6 +1073,60 @@ body.dark-theme .password-toggle-btn:hover {
   border: 1px solid var(--line);
   background: var(--surface);
   color: var(--text);
+}
+.watch-site-stats, .similar-anime-section {
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.watch-site-stats {
+  display: grid;
+  margin-bottom: 14px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  overflow: hidden;
+}
+.watch-stat-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.watch-stat-row:last-child { border-bottom: 0; }
+.watch-stat-label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.watch-stat-icon {
+  width: 17px;
+  height: 17px;
+  flex: 0 0 17px;
+  fill: none;
+  stroke: currentColor;
+  color: var(--muted);
+}
+.watch-stat-row strong {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 800;
+  text-align: right;
+}
+.watch-stat-online-dot {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 8px;
+  border-radius: 50%;
+  background: #35a46f;
+  box-shadow: 0 0 8px rgba(53, 164, 111, .65);
 }
 .player-toolbar {
   display: flex;
@@ -1180,6 +1286,9 @@ body.dark-theme .password-toggle-btn:hover {
   visibility: hidden;
   pointer-events: none;
 }
+@media (max-width: 1023px) {
+  .watch-page { grid-template-columns: minmax(0, 1fr); }
+}
 @media (max-width: 768px) {
   .player { height: 300px; }
 }
@@ -1204,20 +1313,20 @@ body.dark-theme .password-toggle-btn:hover {
   background: var(--surface);
 }
 .similar-anime-section {
-  padding: 18px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--surface);
+  min-width: 0;
 }
 .section-title-row { display: flex; align-items: baseline; justify-content: space-between; }
 .section-title-row span { color: var(--muted); font-size: 10px; }
 .similar-anime-grid {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
 }
 .similar-anime-card {
+  display: flex;
+  align-items: stretch;
   min-width: 0;
+  min-height: 80px;
   overflow: hidden;
   padding: 0;
   border: 1px solid var(--line);
@@ -1233,12 +1342,19 @@ body.dark-theme .password-toggle-btn:hover {
 }
 .similar-anime-card img {
   display: block;
-  width: 100%;
-  aspect-ratio: 3 / 4;
+  width: 56px;
+  height: 80px;
+  flex: 0 0 56px;
   background: var(--surface-soft);
   object-fit: cover;
 }
-.similar-anime-copy { display: grid; gap: 5px; padding: 9px; }
+.similar-anime-copy {
+  display: grid;
+  align-content: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 8px 10px;
+}
 .similar-anime-copy strong {
   display: -webkit-box;
   overflow: hidden;
@@ -1462,7 +1578,7 @@ body.dark-theme .modal-close { background: #30333a; }
   .filters { grid-template-columns: 1fr 1fr; }
   .search-field { grid-column: 1 / -1; }
   .anime-grid { grid-template-columns: repeat(3, minmax(0,1fr)); }
-  .similar-anime-grid { grid-template-columns: repeat(3, minmax(0,1fr)); }
+  .similar-anime-grid { grid-template-columns: minmax(0,1fr); }
   .history-day-grid { grid-template-columns: repeat(2, minmax(0,1fr)); } 
   .auth-button { max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } 
 }
@@ -1559,7 +1675,7 @@ body.dark-theme .modal-close { background: #30333a; }
   .watch-collections { gap: 5px; }
   .watch-collections button { padding: 0 7px; font-size: 9px; }
   .similar-anime-section { padding: 13px; }
-  .similar-anime-grid { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 9px; }
+  .similar-anime-grid { grid-template-columns: minmax(0,1fr); gap: 8px; }
   .history-page-heading { align-items: flex-start; flex-direction: column; }
   .player-controls { align-items: stretch; flex-direction: column; gap: 9px; }
   .quality-switch { align-self: flex-start; }
