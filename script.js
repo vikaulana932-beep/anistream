@@ -32,6 +32,7 @@
     ongoingOnly: false,
     activePage: "home",
     watchReturnPage: "home",
+    restoringNavigation: false,
     watchRequestId: 0,
     currentUser: null,
     currentAnime: null,
@@ -930,6 +931,10 @@
     if (!$("#watchPage").hidden) saveCurrentPlaybackProgress(true);
     const requestId = ++state.watchRequestId;
     state.watchReturnPage = state.activePage;
+    recordNavigation("watch", {
+      animeId: String(releaseId),
+      returnPage: state.watchReturnPage
+    });
     const selected = [...state.catalog, ...state.searchItems].find((item) =>
       itemId(item) === String(releaseId)
     ) || fallbackRelease || { id: releaseId, name: { main: "Завантаження..." }, genres: [] };
@@ -948,6 +953,7 @@
       $("#videoPlaceholder").style.pointerEvents = "auto";
       $("#playerSourceNote").textContent = "Jikan · Немає прямого релізу AniLiberty";
       $("#watchDescription").textContent = selected.description || "Опис завантажено з Jikan.";
+      updateWatchDescriptionToggle();
       return;
     }
 
@@ -990,6 +996,7 @@
     } catch (error) {
       if (requestId !== state.watchRequestId) return;
       $("#watchDescription").textContent = "Не вдалося завантажити повний опис.";
+      updateWatchDescriptionToggle();
       $("#episodeGrid").innerHTML = '<p class="episode-empty">Не вдалося завантажити серії.</p>';
       $("#videoPlaceholder").querySelector("p").textContent = "Серії тимчасово недоступні.";
       console.error("openPlayer error:", error);
@@ -1085,6 +1092,17 @@
     setTimeout(syncHistoryArrows, 350);
   }
 
+  function updateWatchDescriptionToggle() {
+    const description = $("#watchDescription");
+    const button = $("#watchDescriptionToggle");
+    const isLong = description.textContent.trim().length > 180;
+    description.classList.remove("expanded");
+    description.classList.toggle("collapsible", isLong);
+    button.hidden = !isLong;
+    button.textContent = "Читати далі ▾";
+    button.setAttribute("aria-expanded", "false");
+  }
+
   function renderWatchDetails(release) {
     configureCdnVideoHub(release);
     const originalTitle = release.name?.original || release.name?.alternative ||
@@ -1118,6 +1136,7 @@
     $("#watchEpisodeCount").textContent = `Серій: ${episodeCount}`;
     $("#watchRating").textContent = rating ? `★ ${Number(rating).toFixed(1)}` : "★ —";
     $("#watchDescription").textContent = release.description || "Опис для цього тайтлу ще не додано.";
+    updateWatchDescriptionToggle();
     $("#watchGenres").innerHTML = genreNames(release).map((name) =>
       `<button type="button" data-watch-genre="${escapeHtml(normalizeTitle(name))}">${escapeHtml(name)}</button>`
     ).join("");
@@ -1606,8 +1625,8 @@
     renderChat();
     renderHistory();
 
-    closeSettingsModal();
-    navigateToPage("home");
+    replaceNavigationState("home");
+    restoreNavigation({ page: "home" });
     showToast("Акаунт видалено назавжди");
   }
 
@@ -1778,6 +1797,79 @@
     });
   }
 
+  function recordNavigation(page, details = {}) {
+    if (state.restoringNavigation) return;
+    const currentState = window.history.state;
+    const nextState = currentState && typeof currentState === "object"
+      ? { ...currentState }
+      : {};
+    window.history.pushState({
+      ...nextState,
+      aniStreamNavigation: { page, ...details }
+    }, "", window.location.href);
+  }
+
+  function replaceNavigationState(page, details = {}) {
+    const currentState = window.history.state;
+    const nextState = currentState && typeof currentState === "object"
+      ? { ...currentState }
+      : {};
+    window.history.replaceState({
+      ...nextState,
+      aniStreamNavigation: { page, ...details }
+    }, "", window.location.href);
+  }
+
+  function restoreNavigation(navigation) {
+    state.restoringNavigation = true;
+    try {
+      if (!$("#watchPage").hidden) closeWatchPage();
+
+      switch (navigation?.page) {
+        case "watch":
+          if (!navigation.animeId) {
+            navigateToPage("home");
+            break;
+          }
+          state.activePage = navigation.returnPage || "home";
+          openPlayer(navigation.animeId);
+          break;
+        case "history":
+          openHistoryPage();
+          break;
+        case "community":
+          openCommunityPage();
+          break;
+        case "chat":
+          navigateToPage("chat");
+          break;
+        case "admin":
+          openAdminModal();
+          break;
+        case "settings":
+          openSettingsModal();
+          break;
+        case "ongoing":
+          navigateToPage("ongoing");
+          break;
+        case "home":
+        default:
+          navigateToPage("home");
+          break;
+      }
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } finally {
+      state.restoringNavigation = false;
+    }
+  }
+
+  function initializeNavigationHistory() {
+    replaceNavigationState("home");
+    window.addEventListener("popstate", (event) => {
+      restoreNavigation(event.state?.aniStreamNavigation || { page: "home" });
+    });
+  }
+
   function resetCatalogFilters() {
     clearTimeout(state.searchTimer);
     state.searchRequestId += 1;
@@ -1802,6 +1894,7 @@
     }
     if (page === "chat") {
       if (!$("#watchPage").hidden) closeWatchPage();
+      recordNavigation(page);
       $("#historyPage")?.setAttribute("hidden", "true");
       $("#adminPage")?.setAttribute("hidden", "true");
       $("#settingsPage")?.setAttribute("hidden", "true");
@@ -1814,6 +1907,7 @@
       return;
     }
     if (!$("#watchPage").hidden) closeWatchPage();
+    recordNavigation(page);
     $("#historyPage")?.setAttribute("hidden", "true");
     $("#chatPage")?.setAttribute("hidden", "true");
     $("#adminPage")?.setAttribute("hidden", "true");
@@ -2025,6 +2119,8 @@
   }
 
   function openHistoryPage() {
+    if (!$("#watchPage").hidden) closeWatchPage();
+    recordNavigation("history");
     $("#homeCatalogView")?.setAttribute("hidden", "true");
     $("#watchPage")?.setAttribute("hidden", "true");
     $("#chatPage")?.setAttribute("hidden", "true");
@@ -2038,18 +2134,9 @@
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  function closeHistoryPage() {
-    $("#historyPage")?.setAttribute("hidden", "true");
-    $("#homeCatalogView")?.removeAttribute("hidden");
-    state.activePage = "home";
-    setActiveNavigation("home");
-    window.scrollTo({ top: 0, behavior: "smooth" });
-    syncHistoryArrows?.();
-    setTimeout(() => syncHistoryArrows?.(), 350);
-  }
-
   function openCommunityPage() {
     if (!$("#watchPage")?.hidden) closeWatchPage();
+    recordNavigation("community");
     $("#homeCatalogView")?.setAttribute("hidden", "true");
     $("#historyPage")?.setAttribute("hidden", "true");
     $("#watchPage")?.setAttribute("hidden", "true");
@@ -2072,14 +2159,6 @@
         newsFormWrap.style.display = "none";
       }
     }
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }
-
-  function closeCommunityPage() {
-    $("#communityPage")?.setAttribute("hidden", "true");
-    $("#homeCatalogView")?.removeAttribute("hidden");
-    state.activePage = "home";
-    setActiveNavigation("home");
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -2270,6 +2349,8 @@
 
   // Admin panel
   function openAdminModal() {
+    if (!$("#watchPage").hidden) closeWatchPage();
+    recordNavigation("admin");
     renderAdminChat();
     renderAdminReports();
     renderAdminUsers();
@@ -2282,15 +2363,8 @@
     $("#communityPage")?.setAttribute("hidden", "true");
     $("#settingsPage")?.setAttribute("hidden", "true");
     $("#adminPage")?.removeAttribute("hidden");
+    state.activePage = "admin";
     setActiveNavigation("admin");
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }
-
-  function closeAdminModal() {
-    $("#adminPage")?.setAttribute("hidden", "true");
-    $("#homeCatalogView")?.removeAttribute("hidden");
-    state.activePage = "home";
-    setActiveNavigation("home");
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -2537,6 +2611,13 @@
       const button = event.target.closest("[data-collection]");
       if (button) toggleWatchCollection(button.dataset.collection);
     });
+    $("#watchDescriptionToggle").addEventListener("click", () => {
+      const description = $("#watchDescription");
+      const button = $("#watchDescriptionToggle");
+      const expanded = description.classList.toggle("expanded");
+      button.textContent = expanded ? "Згорнути ▴" : "Читати далі ▾";
+      button.setAttribute("aria-expanded", String(expanded));
+    });
     $("#watchGenres").addEventListener("click", (event) => {
       const button = event.target.closest("[data-watch-genre]");
       if (!button) return;
@@ -2549,10 +2630,6 @@
       if (button) openPlayer(button.dataset.similarAnimeId);
     });
     $("#commentForm").addEventListener("submit", postAnimeComment);
-    const backAdmin = $("#backFromAdmin");
-    if (backAdmin) {
-      backAdmin.addEventListener("click", closeAdminModal);
-    }
     $$("[data-admin-tab]").forEach((tab) => tab.addEventListener("click", () => {
       $$("[data-admin-tab]").forEach((item) => item.classList.toggle("active", item === tab));
       $$("[data-admin-panel]").forEach((panel) =>
@@ -2610,8 +2687,6 @@
         renderCommunityNews();
       }
     }));
-    const backCommunity = $("#backFromCommunity");
-    backCommunity?.addEventListener("click", closeCommunityPage);
     const newsForm = $("#newsForm");
     if (newsForm) {
       newsForm.addEventListener("submit", postNews);
@@ -2634,10 +2709,6 @@
       });
     }
     $("#openSettingsButton").addEventListener("click", openSettingsModal);
-    const backSettings = $("#backFromSettings");
-    if (backSettings) {
-      backSettings.addEventListener("click", closeSettingsModal);
-    }
     const saveSettingsBtn = $("#saveSettingsButton");
     if (saveSettingsBtn) {
       saveSettingsBtn.addEventListener("click", saveSettings);
@@ -2674,12 +2745,6 @@
         openHistoryPage();
         return;
       }
-      const backHistory = event.target.closest("#backFromHistory");
-      if (backHistory) {
-        event.preventDefault();
-        closeHistoryPage();
-        return;
-      }
     });
 
     const historyList = $("#historyList");
@@ -2702,7 +2767,6 @@
     $("#historyNext").addEventListener("click", () => {
       $("#historyList").scrollBy({ left: $("#historyList").clientWidth * 0.8, behavior: "smooth" });
     });
-    $("#backFromHistory").addEventListener("click", closeHistoryPage);
     $("#clearHistoryButton").addEventListener("click", clearHistory);
     ["#historyList", "#fullHistoryList"].forEach((selector) => {
       $(selector).addEventListener("click", (event) => {
@@ -2713,6 +2777,8 @@
   }
 
   function openSettingsModal() {
+    if (!$("#watchPage").hidden) closeWatchPage();
+    recordNavigation("settings");
     $("#profileMenu")?.setAttribute("hidden", "true");
     const langSelect = $("#languageSelect");
     if (langSelect) langSelect.value = getLang();
@@ -2747,11 +2813,11 @@
   }
 
   function closeSettingsModal() {
-    $("#settingsPage")?.setAttribute("hidden", "true");
-    $("#homeCatalogView")?.removeAttribute("hidden");
-    state.activePage = "home";
-    setActiveNavigation("home");
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    if (window.history.state?.aniStreamNavigation?.page === "settings") {
+      window.history.back();
+      return;
+    }
+    navigateToPage("home");
   }
 
   function saveSettings() {
@@ -2773,6 +2839,7 @@
     seedChat();
     fillYearFilter();
     bindEvents();
+    initializeNavigationHistory();
     applyTranslations();
     updateHeader();
     renderChat();

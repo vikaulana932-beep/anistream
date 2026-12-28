@@ -139,6 +139,8 @@
               <div class="watch-description">
                 <h2>Опис / Сюжет</h2>
                 <p id="watchDescription">Завантаження опису...</p>
+                <button class="desc-toggle-btn" id="watchDescriptionToggle" type="button"
+                  aria-controls="watchDescription" aria-expanded="false" hidden>Читати далі ▾</button>
               </div>
             </div>
           </div>
@@ -285,7 +287,6 @@
       </section>
 
       <section class="history-page" id="historyPage" hidden aria-labelledby="historyPageTitle">
-        <button class="back-to-catalog" id="backFromHistory" type="button">← Назад на головну</button>
         <div class="history-page-heading">
           <div>
             <p class="eyebrow">Ваші перегляди</p>
@@ -340,7 +341,6 @@
       </section>
 
       <section class="admin-page" id="adminPage" hidden aria-labelledby="adminTitle">
-        <button class="back-to-catalog" id="backFromAdmin" type="button">← Назад</button>
         <div class="history-page-heading">
           <div>
             <p class="eyebrow">Адміністрування</p>
@@ -382,7 +382,6 @@
       </section>
 
       <section class="settings-page" id="settingsPage" hidden aria-labelledby="settingsTitle">
-        <button class="back-to-catalog" id="backFromSettings" type="button">← Назад</button>
         <div class="history-page-heading">
           <div>
             <p class="eyebrow">Конфігурація</p>

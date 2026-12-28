@@ -1064,6 +1064,31 @@ body.dark-theme .password-toggle-btn:hover {
   line-height: 1.75;
   white-space: pre-line;
 }
+.desc-toggle-btn { display: none; }
+@media (max-width: 768px) {
+  .watch-description p.collapsible:not(.expanded) {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 4;
+    line-clamp: 4;
+  }
+  .watch-description p.expanded {
+    display: block;
+    overflow: visible;
+    -webkit-line-clamp: unset;
+    line-clamp: unset;
+  }
+  .desc-toggle-btn {
+    display: inline-block;
+    padding: 6px 0 0;
+    border: none;
+    color: var(--muted);
+    background: transparent;
+    font-weight: 600;
+    cursor: pointer;
+  }
+}
 .watch-player-section {
   display: grid;
   gap: 0;
@@ -1721,7 +1746,143 @@ body:not(.dark-theme) .history-block {
 
 }
 
+@media (max-width: 1023px) {
+  .page-shell:has(.watch-page:not([hidden])) {
+    padding: 0 !important;
+  }
+  .watch-page:not([hidden]) {
+    grid-template-columns: 1fr !important;
+    padding: 10px 10px 24px !important;
+    gap: 14px !important;
+  }
+  .watch-sidebar { width: auto !important; }
+}
 
+@media (max-width: 768px) {
+  .player-source-switch {
+    flex-wrap: wrap;
+  }
+  .player-source-switch button {
+    min-height: 44px;
+  }
+  .episode-button {
+    min-height: 48px;
+  }
+}
+
+@media (max-width: 640px) {
+  .watch-overview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .watch-poster-wrap {
+    width: min(190px, 60vw);
+    justify-self: center;
+    border-radius: 12px;
+  }
+  .watch-information h1 {
+    font-size: 19px !important;
+    text-align: center;
+  }
+  .watch-title-block {
+    text-align: center;
+  }
+  .watch-facts {
+    flex-wrap: wrap;
+  }
+  .watch-collections {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .watch-collections button {
+    min-height: 44px;
+  }
+  .player {
+    height: auto !important;
+    min-height: 210px;
+    aspect-ratio: 16 / 9;
+  }
+}
+
+@media (max-width: 480px) {
+  .watch-robot-banner {
+    display: none;
+  }
+}
+
+@media (max-width: 768px) {
+  .watch-page:not([hidden]) {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 14px !important;
+  }
+  .watch-main-column,
+  .watch-sidebar {
+    display: contents !important;
+  }
+  .watch-overview { order: 1; }
+  .franchise-block { order: 2; }
+  .watch-player-section { order: 3; }
+  .episodes-section { order: 4; }
+  .similar-anime-section { order: 5; }
+  .comments-section { order: 6; }
+  .watch-robot-banner,
+  .watch-site-stats {
+    display: none !important;
+  }
+  .episodes-section,
+  .watch-overview,
+  .watch-player-section,
+  .similar-anime-section,
+  .comments-section {
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+  }
+  .episode-grid {
+    width: 100% !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+    max-height: 165px !important;
+    overflow-y: auto !important;
+    padding-right: 4px;
+  }
+  .watch-collections {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr) !important;
+    gap: 6px !important;
+    margin: 8px 0 !important;
+  }
+  .watch-collections button {
+    padding: 6px 8px !important;
+    font-size: 12px !important;
+    min-height: 30px !important;
+    border-radius: 8px !important;
+  }
+  .similar-anime-grid {
+    display: flex !important;
+    overflow-x: auto !important;
+    gap: 10px !important;
+    padding-bottom: 6px;
+    scrollbar-width: none;
+  }
+  .similar-anime-grid::-webkit-scrollbar {
+    display: none;
+  }
+  .similar-anime-card {
+    flex: 0 0 135px !important;
+    height: auto !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    padding: 0 !important;
+  }
+  .similar-anime-card img {
+    width: 100% !important;
+    height: 185px !important;
+    border-radius: 10px;
+  }
+}
 
 
 
