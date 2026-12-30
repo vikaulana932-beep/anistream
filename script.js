@@ -8,8 +8,10 @@
   const PAGE_LIMIT = 50;
   const INITIAL_CARD_COUNT = 60;
   const BACKGROUND_DELAY_MS = 350;
-  const JIKAN_PAGE_LIMIT = 25;
-  const JIKAN_DELAY_MS = 850;
+  const boundCdnVideoHubPlayers = new WeakSet();
+  const TENRAI_PAGE_LIMIT = 50;
+  const TENRAI_DELAY_MS = 350;
+  const TENRAI_BASE = DB.api.tenrai || "https://api.tenrai.org/v1";
 
   const state = {
     catalog: [],
@@ -20,10 +22,6 @@
     catalogLoading: false,
     catalogHasMore: true,
     catalogGeneration: 0,
-    jikanPage: 1,
-    jikanLoading: false,
-    jikanHasMore: true,
-    jikanAddedCount: 0,
     searchMode: false,
     searchQuery: "",
     searchRequestId: 0,
@@ -346,14 +344,13 @@
     return result;
   }
 
-  function mapJikanAnime(anime) {
+  function mapTenraiAnime(anime) {
     const poster = anime.images?.jpg?.large_image_url ||
-      anime.images?.jpg?.image_url ||
-      anime.images?.webp?.large_image_url;
+      anime.images?.jpg?.image_url || anime.images?.webp?.large_image_url;
     return {
-      id: `jikan-${anime.mal_id}`,
+      id: `tenrai-${anime.mal_id}`,
       malId: anime.mal_id,
-      _source: "jikan",
+      _source: "tenrai",
       title: anime.title_english || anime.title || "Без назви",
       title_english: anime.title_english,
       title_japanese: anime.title_japanese,
@@ -371,10 +368,22 @@
       description: anime.synopsis || anime.background || "",
       is_ongoing: anime.status === "Currently Airing",
       rating: { average: anime.score },
-      genres: (anime.genres || []).map((genre) => ({ name: genre.name })),
+      genres: (anime.genres || []).map((genre) => ({ name: genre.name, mal_id: genre.mal_id })),
+      themes: anime.themes || [],
+      demographics: anime.demographics || [],
+      rating_label: anime.rating || "",
       trailer: anime.trailer,
       noAniLibertyPlayer: true
     };
+  }
+
+  function isBoysLove(item) {
+    const labels = [
+      ...(item.genres || []).map((x) => x?.name || x),
+      ...(item.themes || []).map((x) => x?.name || x),
+      ...(item.demographics || []).map((x) => x?.name || x)
+    ].map((x) => normalizeTitle(x));
+    return labels.some((x) => ["boys love", "shounen ai", "shounen-ai", "yaoi", "bl"].includes(x));
   }
 
   function posterUrl(item) {
@@ -419,106 +428,79 @@
   }
 
   function getPagination(payload) {
-    const pagination = payload?.meta?.pagination || payload?.pagination || {};
+    const pagination = payload?.pagination || payload?.meta?.pagination || {};
     return {
-      total: Number(pagination.total),
-      totalPages: Number(pagination.total_pages || pagination.pages || pagination.last_page)
+      total: Number(pagination.items?.total ?? pagination.total),
+      totalPages: Number(pagination.last_visible_page || pagination.total_pages || pagination.pages || pagination.last_page),
+      hasNext: pagination.has_next_page
     };
+  }
+
+  async function fetchTenrai(path) {
+    const response = await fetch(`${TENRAI_BASE}${path}`, {
+      headers: { Accept: "application/json" }
+    });
+    if (response.status === 429) {
+      const retry = Number(response.headers.get("Retry-After")) || 3;
+      throw new Error(`Tenrai обмежив частоту запитів. Спробуй ще раз за ${retry} с.`);
+    }
+    if (!response.ok) throw new Error(`Tenrai API: HTTP ${response.status}`);
+    return response.json();
   }
 
   async function loadCatalogPage(reset = false) {
     if (state.catalogLoading) return;
-
     if (reset) {
       state.catalogGeneration += 1;
       state.catalog = [];
       state.catalogPage = 1;
-      state.catalogPageOffset = 0;
       state.catalogPagesLoaded = 0;
       state.catalogTotal = null;
       state.catalogHasMore = true;
-      state.jikanPage = 1;
-      state.jikanLoading = false;
-      state.jikanHasMore = true;
-      state.jikanAddedCount = 0;
       state.searchMode = false;
       state.searchQuery = "";
       state.searchItems = [];
-      $("#searchInput").value = "";
+      const search = $("#searchInput");
+      if (search) search.value = "";
       $("#animeGrid").innerHTML = "";
     }
     if (!state.catalogHasMore) return;
-
     const generation = state.catalogGeneration;
     state.catalogLoading = true;
-    setCatalogMessage("Завантажуємо каталог AniLiberty...");
-
+    setCatalogMessage("Завантажуємо каталог Tenrai...");
     try {
-      const payload = await fetchApi(
-        `${DB.api.catalog}?limit=${PAGE_LIMIT}&page=${state.catalogPage}`
-      );
+      const payload = await fetchTenrai(`/anime?page=${state.catalogPage}&limit=${TENRAI_PAGE_LIMIT}&order_by=popularity&sort=asc&sfw-strict`);
       if (generation !== state.catalogGeneration) return;
-
-      const allItems = unwrapItems(payload);
-      const items = allItems.slice(state.catalogPageOffset);
-      state.catalogPageOffset = 0;
-      const pagination = getPagination(payload);
-      if (Number.isFinite(pagination.total)) state.catalogTotal = pagination.total;
-
+      const items = (payload.data || []).map(mapTenraiAnime);
       const before = state.catalog.length;
       state.catalog = dedupeAnime([...state.catalog, ...items]);
       if (items.length) state.catalogPagesLoaded += 1;
+      const pagination = getPagination(payload);
+      if (Number.isFinite(pagination.total)) state.catalogTotal = pagination.total;
       fillGenreFilter(state.catalog);
       appendCatalogCards(state.catalog.slice(before));
-
-      if (!items.length) {
-        state.catalogHasMore = false;
-      } else if (Number.isFinite(pagination.totalPages) &&
-                 state.catalogPage >= pagination.totalPages) {
-        state.catalogHasMore = false;
-      } else if (allItems.length < PAGE_LIMIT) {
-        state.catalogHasMore = false;
-      } else {
-        state.catalogPage += 1;
-      }
-
+      state.catalogHasMore = pagination.hasNext === true ||
+        (pagination.hasNext === undefined && items.length === TENRAI_PAGE_LIMIT);
+      state.catalogPage += 1;
       updateCatalogStatus();
+      updateAdminCatalogStats();
+      if (!state.catalog.length) {
+        setCatalogMessage("Tenrai поки не повернув аніме. Спробуй оновити сторінку.");
+      } else {
+        setCatalogMessage(`Завантажено ${state.catalog.length.toLocaleString("uk-UA")} аніме з Tenrai${state.catalogHasMore ? " · каталог продовжує завантажуватися" : " · усі доступні сторінки завантажено"}.`);
+      }
     } catch (error) {
       if (generation !== state.catalogGeneration) return;
-      console.error(error);
+      console.error("Tenrai catalog error:", error);
       state.catalogHasMore = false;
-      setCatalogMessage("AniLiberty тимчасово недоступний. Спробуйте оновити каталог.");
+      setCatalogMessage(error.message || "Не вдалося завантажити каталог Tenrai.");
+      updateAdminCatalogStats("Помилка завантаження каталогу Tenrai.");
     } finally {
       if (generation === state.catalogGeneration) state.catalogLoading = false;
     }
   }
 
   async function loadInitialSixty(reset = false) {
-    if (reset) {
-      state.catalogGeneration += 1;
-      state.catalog = [];
-      state.catalogPage = 1;
-      state.catalogPageOffset = 0;
-      state.catalogPagesLoaded = 0;
-      state.catalogTotal = null;
-      state.catalogHasMore = true;
-      state.jikanPage = 1;
-      state.jikanLoading = false;
-      state.jikanHasMore = true;
-      state.jikanAddedCount = 0;
-      state.searchMode = false;
-      state.searchQuery = "";
-      state.searchItems = [];
-      const searchInput = $("#searchInput");
-      if (searchInput) searchInput.value = "";
-      const animeGrid = $("#animeGrid");
-      if (animeGrid) animeGrid.innerHTML = "";
-    }
-    if (state.catalogLoading) return;
-    const generation = state.catalogGeneration;
-    state.catalogLoading = true;
-    setCatalogMessage("Завантажуємо перші тайтли...");
-
     const homeView = $("#homeCatalogView");
     if (homeView) homeView.hidden = false;
     const watchPage = $("#watchPage");
@@ -529,95 +511,15 @@
     if (adminPage) adminPage.hidden = true;
     const chatPage = $("#chatPage");
     if (chatPage) chatPage.hidden = true;
-
-    try {
-      let payload = null;
-      try {
-        payload = await fetchApi(`${DB.api.catalog}?limit=50&page=1`);
-      } catch (err) {
-        console.error("Initial catalog page 1 failed:", err);
-        payload = await fetchApi(`${DB.api.catalog}?limit=50&page=1`);
-      }
-      if (generation !== state.catalogGeneration) return;
-
-      const items = unwrapItems(payload);
-      if (!items.length) {
-        const payload2 = await fetchApi(`${DB.api.catalog}?limit=50&page=2`);
-        if (generation !== state.catalogGeneration) return;
-        items.push(...unwrapItems(payload2));
-      }
-
-      const pagination = getPagination(payload);
-      if (Number.isFinite(pagination.total)) state.catalogTotal = pagination.total;
-
-      state.catalog = dedupeAnime([...state.catalog, ...items]);
-      state.catalogPage = 2;
-      state.catalogPageOffset = 0;
-      state.catalogPagesLoaded = 1;
-      state.catalogHasMore = true;
-      fillGenreFilter(state.catalog);
-      renderCatalog(state.catalog);
-      updateCatalogStatus();
-    } catch (error) {
-      console.error("loadInitialSixty critical error:", error);
-      if (generation !== state.catalogGeneration) return;
-      setCatalogMessage("Не вдалося завантажити каталог AniLiberty.");
-    } finally {
-      if (generation === state.catalogGeneration) state.catalogLoading = false;
-    }
+    return loadCatalogPage(reset);
   }
 
   async function loadFullCatalogInBackground() {
-    if (state.catalogLoading) await new Promise((resolve) => setTimeout(resolve, 50));
     const generation = state.catalogGeneration;
-
     while (state.catalogHasMore && generation === state.catalogGeneration) {
-      await new Promise((resolve) => setTimeout(resolve, BACKGROUND_DELAY_MS));
+      await new Promise((resolve) => setTimeout(resolve, TENRAI_DELAY_MS));
       if (generation !== state.catalogGeneration) break;
       await loadCatalogPage(false);
-    }
-  }
-
-  async function loadJikanCatalogInBackground() {
-    if (state.jikanLoading) return;
-    const generation = state.catalogGeneration;
-    state.jikanLoading = true;
-
-    try {
-      while (state.jikanHasMore && generation === state.catalogGeneration) {
-        await new Promise((resolve) => setTimeout(resolve, JIKAN_DELAY_MS));
-        if (generation !== state.catalogGeneration) break;
-
-        const response = await fetch(
-          `https://api.jikan.moe/v4/anime?page=${state.jikanPage}&limit=${JIKAN_PAGE_LIMIT}&order_by=popularity&sort=asc`
-        );
-        if (response.status === 429) {
-          await new Promise((resolve) => setTimeout(resolve, 2500));
-          continue;
-        }
-        if (!response.ok) throw new Error(`Jikan returned ${response.status}`);
-        const payload = await response.json();
-        if (generation !== state.catalogGeneration) break;
-
-        const items = (payload.data || []).map(mapJikanAnime);
-        const before = state.catalog.length;
-        state.catalog = dedupeAnime([...state.catalog, ...items]);
-        const added = state.catalog.length - before;
-        state.jikanAddedCount += added;
-        if (added) appendCatalogCards(state.catalog.slice(before));
-
-        state.jikanPage = (payload.pagination?.current_page || state.jikanPage) + 1;
-        state.jikanHasMore = payload.pagination?.has_next_page === true &&
-          state.catalog.length < 5000;
-        fillGenreFilter(state.catalog);
-        updateCatalogStatus();
-        updateAdminCatalogStats();
-      }
-    } catch (error) {
-      console.warn("Jikan catalog loading stopped:", error);
-      state.jikanHasMore = false;
-    } finally {
-      state.jikanLoading = false;
     }
   }
 
@@ -646,57 +548,24 @@
       updateCatalogStatus();
       return;
     }
-
     state.searchMode = true;
     state.searchQuery = query;
-    state.searchItems = dedupeAnime(
-      state.catalog.filter((item) => matchesQuery(item, query))
-    );
+    state.searchItems = dedupeAnime(state.catalog.filter((item) => matchesQuery(item, query)));
     applyClientFilters();
-    setCatalogMessage("Шукаємо по всій базі AniLiberty та Jikan...");
-
-    const aniQuery = query
-      .replace(/і/g, "и")
-      .replace(/ї/g, "и")
-      .replace(/є/g, "е")
-      .replace(/ё/g, "е")
-      .replace(/ь/g, "")
-      .trim();
-    const searchQueries = [...new Set([query, aniQuery])]
-      .filter(Boolean);
-
+    setCatalogMessage("Шукаємо в каталозі Tenrai...");
     try {
-      const [aniResults, jikanResults] = await Promise.allSettled([
-        Promise.all(searchQueries.map((term) =>
-          fetchApi(`${DB.api.search}?query=${encodeURIComponent(term)}&limit=100`)
-            .catch(() => ({ data: [] }))
-        )),
-        Promise.all(searchQueries.map(async (term) => {
-          const response = await fetch(
-            `${DB.api.jikanSearch}?q=${encodeURIComponent(term)}&limit=25&sfw=true`
-          );
-          if (!response.ok) throw new Error(`Jikan search returned ${response.status}`);
-          return response.json();
-        }))
-      ]);
+      const payload = await fetchTenrai(`/anime?q=${encodeURIComponent(query)}&page=1&limit=50&order_by=popularity&sort=asc&sfw-strict`);
       if (requestId !== state.searchRequestId || !state.searchMode) return;
-
-      const aniItems = aniResults.status === "fulfilled"
-        ? aniResults.value.flatMap((payload) => unwrapItems(payload))
-        : [];
-      const jikanItems = jikanResults.status === "fulfilled"
-        ? jikanResults.value.flatMap((payload) => (payload.data || []).map(mapJikanAnime))
-        : [];
-
-      state.searchItems = dedupeAnime([...aniItems, ...jikanItems, ...state.searchItems]);
+      const found = (payload.data || []).map(mapTenraiAnime);
+      state.searchItems = dedupeAnime([...found, ...state.searchItems]);
       fillGenreFilter([...state.catalog, ...state.searchItems]);
       applyClientFilters();
       setCatalogMessage(state.searchItems.length
-        ? `Знайдено у каталогах: ${state.searchItems.length}`
-        : "За вашим запитом нічого не знайдено.");
+        ? `Знайдено аніме: ${state.searchItems.length}`
+        : "За цим запитом нічого не знайдено.");
     } catch (error) {
       if (requestId !== state.searchRequestId) return;
-      setCatalogMessage("Пошук тимчасово недоступний. Показано локальні результати.");
+      setCatalogMessage(error.message || "Пошук Tenrai тимчасово недоступний.");
     }
   }
 
@@ -735,7 +604,10 @@
     const genre = normalizeTitle($("#genreFilter").value);
     const year = $("#yearFilter").value;
     const type = $("#typeFilter").value;
+    const category = $("#categoryFilter")?.value || "";
     return items.filter((item) => {
+      if (category === "bl" && !isBoysLove(item)) return false;
+      if (category === "other" && isBoysLove(item)) return false;
       if (state.ongoingOnly && !item.is_ongoing) return false;
       if (year && String(item.year) !== year) return false;
       if (type) {
@@ -803,7 +675,8 @@
   }
 
   function setCatalogMessage(message) {
-    // Hidden from public view
+    const status = $("#catalogStatus");
+    if (status) status.textContent = message || "";
   }
 
   function updateCatalogStatus() {
@@ -819,8 +692,8 @@
     $("#adminPagesCount").textContent = state.catalogPagesLoaded.toLocaleString("uk-UA");
     $("#adminCatalogStatus").textContent = message ||
       (state.catalogHasMore
-        ? "Каталог AniLiberty завантажується порціями."
-        : "Усі доступні сторінки AniLiberty завантажено.");
+        ? "Каталог Tenrai завантажується порціями."
+        : "Усі доступні сторінки Tenrai завантажено.");
   }
 
   function franchiseBaseTitle(release) {
@@ -944,7 +817,7 @@
 
     try {
       let aniLibertyId = String(releaseId);
-      if (selected._source === "jikan") {
+      if (selected._source === "tenrai") {
         const searchPayload = await fetchApi(
           `${DB.api.search}?query=${encodeURIComponent(titleOf(selected))}&limit=100`
         );
@@ -986,6 +859,7 @@
 
       if (requestId !== state.watchRequestId) return;
       const release = unwrapRelease(payload);
+      if (selected.malId) release.malId = selected.malId;
       state.currentAnime = release;
       loadFranchiseParts(aniLibertyId, release);
       renderWatchDetails(release);
@@ -1018,7 +892,7 @@
 
     try {
       const releases = state.catalog.filter((release) =>
-        itemId(release) && release._source !== "jikan"
+        itemId(release)
       );
       let release;
 
@@ -1046,6 +920,8 @@
 
   function openWatchPage(release) {
     stopPlayerPlayback();
+    $("#cdnVideoHubPlayer").innerHTML = "";
+    setPlayerSource("cdn");
     state.currentEpisode = null;
     state.currentEpisodeIndex = 0;
     $("#franchiseBlock").hidden = true;
@@ -1073,6 +949,7 @@
     state.watchRequestId += 1;
     saveCurrentPlaybackProgress(true);
     stopPlayerPlayback();
+    $("#cdnVideoHubPlayer").innerHTML = "";
     $("#franchiseBlock").hidden = true;
     $("#franchiseList").innerHTML = "";
     $("#watchPage")?.setAttribute("hidden", "true");
@@ -1111,6 +988,7 @@
   }
 
   function renderWatchDetails(release) {
+    configureCdnVideoHub(release);
     const originalTitle = release.name?.original || release.name?.alternative ||
       release.name?.english || release.title_english || "Оригінальну назву не вказано";
     const typeValue = String(release.type?.value || release.type || "").toUpperCase();
@@ -1148,6 +1026,125 @@
     ).join("");
     renderWatchSiteStats();
     renderSimilarAnime(release);
+  }
+
+  function getCdnVideoHubTitleId(release) {
+    const externalIds = release?.external_ids || release?.externalIds || release?.ids || {};
+    const candidates = [
+      release?.shikimoriId,
+      release?.shikimori_id,
+      release?.malId,
+      release?.mal_id,
+      release?.myanimelist_id,
+      release?.myAnimeListId,
+      release?.mal,
+      release?.mal?.id,
+      release?.mal?.mal_id,
+      externalIds.mal,
+      externalIds.mal_id,
+      release?.shikimori,
+      release?.shiki,
+      release?.shikimoriId,
+      release?.shikimori_id,
+      release?.shikiId,
+      release?.shiki_id,
+      release?.shikimori?.id,
+      externalIds.shikimori,
+      externalIds.shikimori_id
+    ];
+
+    for (const candidate of candidates) {
+      const value = typeof candidate === "object" && candidate !== null
+        ? candidate.id ?? candidate.mal_id ?? candidate.shikimori_id
+        : candidate;
+      if (typeof value === "number" && Number.isInteger(value) && value > 0) {
+        return String(value);
+      }
+      if (typeof value === "string") {
+        const id = value.trim().match(/(?:^|\/)(\d+)\/?(?:[?#].*)?$/)?.[1];
+        if (id) return id;
+      }
+    }
+
+    return "";
+  }
+
+  function configureCdnVideoHub(release) {
+    const titleId = getCdnVideoHubTitleId(release);
+    const container = $("#cdnVideoHubPlayer");
+    if (!titleId) {
+      container.innerHTML = "";
+      setPlayerSource("aniliberty");
+      return;
+    }
+    const resolvedTitleId = titleId;
+    const aggregator = "mali";
+    const currentPlayer = container.querySelector("video-player");
+    if (currentPlayer &&
+        currentPlayer.getAttribute("data-title-id") === resolvedTitleId &&
+        currentPlayer.getAttribute("data-publisher-id") === "10854" &&
+        currentPlayer.getAttribute("data-aggregator") === aggregator) {
+      bindCdnVideoHubEvents(currentPlayer);
+      return;
+    }
+
+    container.innerHTML = "";
+    const player = document.createElement("video-player");
+    player.id = "myPlayer";
+    player.setAttribute("data-publisher-id", "10854");
+    player.setAttribute("data-title-id", resolvedTitleId);
+    player.setAttribute("data-aggregator", aggregator);
+    player.setAttribute("ident", "player_1");
+    player.setAttribute("is-show-voice-only", "false");
+    player.setAttribute("is-show-banner", "true");
+    player.setAttribute("season", "1");
+    player.setAttribute("episode", "1");
+    player.setAttribute("disable-licensed", "false");
+    container.appendChild(player);
+    bindCdnVideoHubEvents(player);
+  }
+
+  function setPlayerSource(source) {
+    const useAniLiberty = source === "aniliberty";
+    $(".watch-player-section").dataset.playerSource = source;
+    $("#cdnVideoHubPlayer").hidden = useAniLiberty;
+    $("#anilibertyPlayer").hidden = !useAniLiberty;
+    $("#playerSourceNote").textContent = useAniLiberty
+      ? (state.currentEpisode ? `AniLiberty · ${state.currentQuality}p` : "AniLiberty")
+      : "CDNVideoHub";
+    $$(".player-source-switch [data-player-source]").forEach((button) => {
+      button.setAttribute("aria-pressed", String(
+        button.dataset.playerSource === source
+      ));
+    });
+  }
+
+  function bindCdnVideoHubEvents(player = document.getElementById("myPlayer")) {
+    if (!player || boundCdnVideoHubPlayers.has(player)) return;
+    boundCdnVideoHubPlayers.add(player);
+    [
+      "ready",
+      "init",
+      "playStart",
+      "playComplete",
+      "changeState",
+      "currentTime",
+      "episodeChange",
+      "noData",
+      "error"
+    ].forEach((eventName) => {
+      player.addEventListener(eventName, (event) => {
+        if (eventName === "noData" || eventName === "error") {
+          console.warn(`[CDNVideoHub] ${eventName}`, event.detail);
+          $("#playerSourceNote").textContent =
+            "CDNVideoHub недоступний · перемкніть на AniLiberty";
+          return;
+        }
+        if (eventName !== "currentTime") {
+          console.debug(`[CDNVideoHub] ${eventName}`, event.detail);
+        }
+      });
+    });
   }
 
   function genreNames(release) {
@@ -1231,6 +1228,7 @@
         state.currentEpisode = episode;
     $("#currentEpisodeTitle").textContent =
       `Серія ${episode.ordinal || index + 1}${episode.name ? ` · ${episode.name}` : ""}`;
+    $("#myPlayer")?.setAttribute("episode", String(Number(episode.ordinal) || index + 1));
     renderEpisodeGrid(episodes);
     loadEpisodeStream(historyEntry);
   }
@@ -1794,6 +1792,7 @@
     $("#genreFilter").value = "";
     $("#yearFilter").value = "";
     $("#typeFilter").value = "";
+    if ($("#categoryFilter")) $("#categoryFilter").value = "";
     $("#filtersForm").classList.remove("open");
   }
 
@@ -2398,7 +2397,6 @@
     try {
       await loadInitialSixty(true);
       await loadFullCatalogInBackground();
-      await loadJikanCatalogInBackground();
     } finally {
       button.disabled = false;
       button.textContent = "Оновити базу релізів";
@@ -2469,7 +2467,7 @@
       clearTimeout(state.searchTimer);
       state.searchTimer = setTimeout(liveSearch, 350);
     });
-    ["#genreFilter", "#yearFilter", "#typeFilter"].forEach((selector) =>
+    ["#genreFilter", "#yearFilter", "#typeFilter", "#categoryFilter"].forEach((selector) =>
       $(selector).addEventListener("change", applyClientFilters)
     );
     $("#filterToggle").addEventListener("click", () => {
@@ -2492,6 +2490,9 @@
             $("#episodeGrid").addEventListener("click", (event) => {
       const button = event.target.closest("[data-episode-index]");
       if (button) selectEpisode(Number(button.dataset.episodeIndex));
+    });
+    $$(".player-source-switch [data-player-source]").forEach((button) => {
+      button.addEventListener("click", () => setPlayerSource(button.dataset.playerSource));
     });
     $("#playerVideo").addEventListener("playing", () => saveCurrentPlaybackProgress(true));
     $("#playerVideo").addEventListener("timeupdate", () => {
@@ -2763,7 +2764,6 @@
     }
     loadInitialSixty().finally(() => {
       loadFullCatalogInBackground();
-      loadJikanCatalogInBackground();
     });
     // Живе оновлення та синхронне видалення історії на всіх пристроях
     (function startLiveHistory() {

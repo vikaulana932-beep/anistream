@@ -1,5 +1,6 @@
 window.AniDatabase = {
   api: {
+    tenrai: "https://api.tenrai.org/v1",
     catalog: "/api/v1/anime/catalog/releases",
     search: "/api/v1/app/search/releases",
     franchise: "/api/v1/anime/franchises/release/",

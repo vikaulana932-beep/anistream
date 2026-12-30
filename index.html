@@ -8,6 +8,7 @@
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%23ff3b30'/%3E%3Ctext x='50' y='72' font-size='65' font-family='Arial' font-weight='bold' fill='white' text-anchor='middle'%3EA%3C/text%3E%3C/svg%3E">
   <link rel="preconnect" href="https://aniliberty.top">
   <link rel="stylesheet" href="style.css?v=20261223-01">
+  <script async src="https://player.cdnvideohub.com/s2/stable/video-player.umd.js"></script>
   <!-- Hls.js потрібен для відтворення потоків m3u8 з AniLiberty. -->
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.20/dist/hls.min.js" defer></script>
 
@@ -92,6 +93,11 @@
         <select id="genreFilter" aria-label="Жанр">
           <option value="">Усі жанри</option>
         </select>
+        <select id="categoryFilter" aria-label="Категорія">
+          <option value="">Усі категорії</option>
+          <option value="bl">Boys Love / Shounen-ai</option>
+          <option value="other">Інші аніме</option>
+        </select>
         <select id="yearFilter" aria-label="Рік"><option value="">Усі роки</option></select>
         <select id="typeFilter" aria-label="Тип">
           <option value="">Усі типи</option>
@@ -149,18 +155,36 @@
             <div class="franchise-list" id="franchiseList"></div>
           </div>
 
-          <section class="watch-player-section" aria-label="Відеоплеєр">
+          <section class="watch-player-section" data-player-source="cdn" aria-label="Відеоплеєр">
             <div class="player-toolbar">
               <div class="watch-player-heading">
                 <h2 id="currentEpisodeTitle">Оберіть серію</h2>
-                <span id="playerSourceNote">AniLiberty</span>
+                <span id="playerSourceNote"></span>
+              </div>
+              <div class="player-source-switch" role="group" aria-label="Джерело відео">
+                <button type="button" data-player-source="cdn" aria-pressed="true">Плеєр 1 / CDNVideoHub</button>
+                <button type="button" data-player-source="aniliberty" aria-pressed="false">Плеєр 2 / AniLiberty</button>
               </div>
               <label id="voiceControl" class="player-voice-control" hidden>Озвучка
                 <select id="voiceSelect" aria-label="Вибрати озвучку"></select>
               </label>
             </div>
             <div class="player">
-              <div class="player-source-frame" id="anilibertyPlayer">
+              <div class="player-source-frame" id="cdnVideoHubPlayer">
+                <video-player
+                  id="myPlayer"
+                  data-title-id="4910542"
+                  data-publisher-id="10854"
+                  ident="player_1"
+                  data-aggregator="cvh"
+                  is-show-voice-only="false"
+                  is-show-banner="true"
+                  season="1"
+                  episode="1"
+                  disable-licensed="false"
+                ></video-player>
+              </div>
+              <div class="player-source-frame" id="anilibertyPlayer" hidden>
                 <div class="video-wrap" id="videoWrap">
                   <video id="playerVideo" controls playsinline preload="metadata"></video>
                   <div class="video-placeholder" id="videoPlaceholder">
@@ -463,8 +487,8 @@
       document.head.appendChild(s);
     });
   </script>
-  <script defer src="database.js?v=20261223-33"></script>
-  <script defer src="script.js?v=20261223-33"></script>
+  <script defer src="database.js?v=20261230-merge1"></script>
+  <script defer src="script.js?v=20261230-merge1"></script>
 
 </body>
 </html>
